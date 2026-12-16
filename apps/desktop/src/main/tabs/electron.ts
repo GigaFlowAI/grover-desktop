@@ -1,11 +1,11 @@
-import type { BaseWindow, WebContents, WebContentsView } from 'electron'
+import { session, type BaseWindow, type WebContents, type WebContentsView } from 'electron'
 import { mkdirSync } from 'node:fs'
 import type { Rect } from '../../contracts/bridge'
 import { isPersonInput } from './person-input'
 import { secureView } from '../shell/secure-view'
 import { Cdp } from './cdp'
 import { saveDownload } from './downloads'
-import { assertTabPartition } from './partitions'
+import { HOST_PARTITION, assertTabPartition } from './partitions'
 import { guardViewPage } from './view-guard'
 import type { Pane, PaneEvent, PaneFactory, PaneOptions, TabHost } from './types'
 
@@ -183,4 +183,14 @@ export function windowHost(window: BaseWindow): TabHost {
       if (view && hosted.delete(view)) window.contentView.removeChildView(view)
     },
   }
+}
+
+/**
+ * empties the host profile (`persist:grover-tabs-me`): cookies and storage, the
+ * cache, and any HTTP auth, all finished before it resolves. Only that partition, never the app's.
+ */
+export async function wipeHostProfile(partition: string = HOST_PARTITION): Promise<void> {
+  if (partition !== HOST_PARTITION) throw new Error('only the host profile is wiped here')
+  const ses = session.fromPartition(partition)
+  await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
 }

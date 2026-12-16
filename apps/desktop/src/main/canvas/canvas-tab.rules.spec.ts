@@ -4,13 +4,8 @@ import { BRIDGE_CHANNELS, BRIDGE_EVENTS, type CanvasSent } from '../../contracts
 import type { IpcSender } from '../../contracts/ipc'
 import { fakeBridgeHost, fakeCanvasViews } from '../../fakes'
 import { APP_PARTITION, HOST_PARTITION } from '../tabs/partitions'
-import {
-  SEND_PER_MINUTE,
-  createCanvasTab,
-  isCanvasPartition,
-  sendLimit,
-  type CanvasSender,
-} from './canvas-tab'
+import { SEND_PER_MINUTE, canvasAck, sendLimit } from '../../contracts/canvas-protocol'
+import { createCanvasTab, isCanvasPartition, type CanvasSender } from './canvas-tab'
 
 // the canvas tab, its own kind of tab: one at a time,
 // its own in-memory partition, only its chat's keyed canvas address, and a send path that is this
@@ -19,6 +14,17 @@ const O = 'https://app.example.test'
 const T = 'th_crew1'
 const url = (n: number, t = T) => `${O}/api/v1/canvas/${t}/v/${n}?k=key${n}`
 const R = { x: 600, y: 40, width: 600, height: 700 }
+/** a v1 `send` message, as the shim makes it. */
+let seq = 0
+const send = (words: unknown, o: Record<string, unknown> = {}) => ({
+  grover: 'canvas',
+  v: 1,
+  kind: 'send',
+  id: `k${++seq}`,
+  words,
+  ...o,
+})
+const acked = (a: unknown): boolean | null => (a === null ? null : (a as { ok: boolean }).ok)
 
 function rig(viewport = { width: 1280, height: 800 }) {
   const views = fakeCanvasViews()
@@ -184,16 +190,17 @@ describe('canvas@1 through the bridge', () => {
 })
 
 describe('the send path, checked in the main process', () => {
-  it('a click’s words reach the main view as { threadId, words }, trimmed', () => {
+  it('a v1 send’s words reach the main view as { threadId, words }, trimmed, and are acked', () => {
     const r = rig()
     r.tab.open({ threadId: T, url: url(1) })
-    expect(r.tab.receive(r.page(), { words: '  picked Fri AM ' })).toBe(true)
+    const m = send('  picked Fri AM ')
+    expect(r.tab.receive(r.page(), m)).toEqual(canvasAck(m.id, true))
     expect(r.sent).toEqual([{ threadId: T, words: 'picked Fri AM' }])
   })
 
-  it('a sender that is not this tab’s top frame on its canvas address is refused', () => {
+  it('a sender that is not this tab’s top frame on its canvas address gets no answer', () => {
     const r = rig()
-    expect(r.tab.receive(r.page(), { words: 'no tab' })).toBe(false)
+    expect(r.tab.receive(r.page(), send('no tab'))).toBeNull()
     r.tab.open({ threadId: T, url: url(1) })
     const p = r.page()
     for (const s of [
@@ -202,43 +209,45 @@ describe('the send path, checked in the main process', () => {
       { ...p, url: 'https://evil.test/' }, // navigated away somehow
       { ...p, url: url(1, 'th_other') },
     ])
-      expect(r.tab.receive(s, { words: 'x' })).toBe(false)
+      expect(r.tab.receive(s, send('x'))).toBeNull()
     expect(r.sent).toEqual([])
     expect(r.log).toContain('canvas_send_refused')
   })
 
-  it('overlong, empty or malformed words are refused', () => {
+  it('overlong or empty words are ok false; a malformed or non-v1 message gets no answer', () => {
     const r = rig()
     r.tab.open({ threadId: T, url: url(1) })
+    for (const words of ['x'.repeat(281), '    ', ''])
+      expect(acked(r.tab.receive(r.page(), send(words)))).toBe(false)
     for (const raw of [
-      { words: 'x'.repeat(281) },
-      { words: '    ' },
-      { words: '' },
-      { words: 5 },
-      { words: 'hi', threadId: 'th_other' },
+      send(5),
+      send('hi', { threadId: 'th_other' }),
+      send('hi', { v: 2 }),
+      { words: 'hi' }, // revision 2's bare message
       'hi',
       undefined,
     ])
-      expect(r.tab.receive(r.page(), raw)).toBe(false)
+      expect(r.tab.receive(r.page(), raw)).toBeNull()
     expect(r.sent).toEqual([])
+    expect(r.log).toContain('canvas_send_invalid')
   })
 
-  it('more than 1 a second or 20 a minute is dropped', () => {
+  it('more than 1 a second or 20 a minute is dropped (ok false)', () => {
     const r = rig()
     r.tab.open({ threadId: T, url: url(1) })
-    expect(r.tab.receive(r.page(), { words: 'a' })).toBe(true)
+    expect(acked(r.tab.receive(r.page(), send('a')))).toBe(true)
     r.at(999)
-    expect(r.tab.receive(r.page(), { words: 'b' })).toBe(false)
+    expect(acked(r.tab.receive(r.page(), send('b')))).toBe(false)
     r.at(1000)
-    expect(r.tab.receive(r.page(), { words: 'c' })).toBe(true)
+    expect(acked(r.tab.receive(r.page(), send('c')))).toBe(true)
     for (let i = 2; i < 25; i++) {
       r.at(i * 1000)
-      r.tab.receive(r.page(), { words: `n${i}` })
+      r.tab.receive(r.page(), send(`n${i}`))
     }
     expect(r.sent).toHaveLength(SEND_PER_MINUTE)
     expect(r.log).toContain('canvas_send_flood')
     r.at(61_000)
-    expect(r.tab.receive(r.page(), { words: 'later' })).toBe(true)
+    expect(acked(r.tab.receive(r.page(), send('later')))).toBe(true)
   })
 
   it('the limit counts only what was sent', () => {
@@ -256,7 +265,7 @@ describe('the send path, checked in the main process', () => {
     r.tab.open({ threadId: T, url: url(1) })
     r.tab.open({ threadId: 'th_other', url: url(1, 'th_other') })
     const p: CanvasSender = { ...r.page(), url: url(1, 'th_other') }
-    r.tab.receive(p, { words: 'yes' })
+    r.tab.receive(p, send('yes'))
     expect(r.sent).toEqual([{ threadId: 'th_other', words: 'yes' }])
   })
 
@@ -271,7 +280,7 @@ describe('the send path, checked in the main process', () => {
     host.canvas.open({ threadId: T, url: url(1) })
     const v = host.canvas
     expect(
-      v.receive({ contentsId: 100, isMainFrame: true, url: url(1) }, { words: 'picked Wed PM' }),
+      acked(v.receive({ contentsId: 100, isMainFrame: true, url: url(1) }, send('picked Wed PM'))),
     ).toBe(true)
     expect(got).toEqual([])
     expect(fromMain).toEqual([{ threadId: T, words: 'picked Wed PM' }])

@@ -51,7 +51,14 @@ export function electronPersonViews(
       refuseClientCertificates()
       const contentsId = wc.id
       browserContents.add(contentsId)
-      const stopDownloads = saveDownloadsOf(ses, wc.id, () => app.getPath('downloads'), log)
+      const stopDownloads = saveDownloadsOf(
+        ses,
+        wc.id,
+        () => app.getPath('downloads'),
+        log,
+        undefined,
+        (name) => hooks.downloaded(name),
+      )
       // a window the page asks for is a tab of the same chat and profile, never a native window.
       // only just after real input on this page, and only a few at a time.
       const guard = createPopupGuard()

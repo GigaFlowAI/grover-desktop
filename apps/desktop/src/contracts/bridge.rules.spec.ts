@@ -64,8 +64,8 @@ describe('the v1 bridge', () => {
 })
 
 describe('1.2.0 adds profile@1 and tabs.onInput, 1.3.0 a texts reason', () => {
-  it('the version is 1.8.0 (canvas@1, session@1, browser@1, then listAdapters, then the account’s reason, each additive) and the major is still 1', () => {
-    expect(BRIDGE_VERSION).toBe('1.8.0')
+  it('the version is 1.9.0 (canvas@1, session@1, browser@1, then listAdapters, then the account’s reason, then the download note, each additive) and the major is still 1', () => {
+    expect(BRIDGE_VERSION).toBe('1.9.0')
   })
 
   it('a texts enable may answer part_not_started, and the bridge carries it', () => {

@@ -199,11 +199,21 @@ setInterval(render, ${2_000})
   )
 
 /**
+ * a stand-in for the shim the API's serve route puts first in every canvas page (the
+ * desktop may not import the API's own), its desktop path only: at the top level with `groverCanvasHost`, `groverCanvas.send` hands a v1
+ * `send` to it and resolves the ack's `ok`; an old build's own `groverCanvas` is left alone.
+ */
+const CANVAS_SHIM = `<script>(function(w){if(w.groverCanvas)return;var h=w.groverCanvasHost,s=0;
+w.groverCanvas={send:function(t){var id='s'+(++s);if(typeof t!=='string'||!h)return Promise.resolve(false);
+return h.post({grover:'canvas',v:1,kind:'send',id:id,words:t}).then(function(a){return !!a&&a.id===id&&a.ok===true},function(){return false})}}})(window)</script>`
+
+/**
  * a stand-in for a Grover-written canvas page, made-up names
- * only. Its button sends on a click; the probes try what a page must not be able to do.
+ * only, served with the shim first in its head. Its button sends on a click; the probes
+ * try what a page must not be able to do.
  */
 export function groupCanvasPage(n: number): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Crew schedule</title>
+  return `<!doctype html><html><head>${CANVAS_SHIM}<meta charset="utf-8"><title>Crew schedule</title>
 <style>body{margin:0;font:15px system-ui,sans-serif;background:#fbfaf7;color:#1f2328}
 h1{font-size:18px;margin:0;padding:16px 20px;border-bottom:1px solid #e6e2da}
 table{border-collapse:collapse;margin:16px 20px;width:calc(100% - 40px)}

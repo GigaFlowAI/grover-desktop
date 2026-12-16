@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { saveDownload, type DownloadItemLike } from '../tabs/downloads'
 
 // what a person's browser tab's session is
@@ -39,12 +40,14 @@ export function saveDownloadsOf(
   dir: () => string,
   log: (code: string) => void = () => undefined,
   save: (item: DownloadItemLike, dir: string) => string = saveDownload,
+  saved: (name: string) => void = () => undefined,
 ): () => void {
   const listener = (_e: unknown, item: DownloadItemLike, from: { readonly id: number }): void => {
     if (from.id !== contentsId) return
     try {
-      save(item, dir())
+      const path = save(item, dir())
       log('browser_download_saved')
+      saved(basename(path)) // the file name only, never the folder
     } catch {
       item.cancel?.()
       log('browser_download_failed')

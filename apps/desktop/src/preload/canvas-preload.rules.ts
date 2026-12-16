@@ -1,21 +1,31 @@
-import { CANVAS_ARG, canvasThreadIdSchema, canvasWords } from '../contracts/canvas-address'
+import { CANVAS_ARG, canvasThreadIdSchema } from '../contracts/canvas-address'
+import {
+  canvasAck,
+  canvasAckSchema,
+  canvasSendSchema,
+  canvasWords,
+  type CanvasAckMessage,
+} from '../contracts/canvas-protocol'
 
-// `window.groverCanvas`, the canvas page's only way out, built
-// from what the preload hands in (the transport and the frame's user activation), so it runs in a
-// plain Node spec. It exists only in the top frame of a view the main process started with
-// `--grover-canvas=<threadId>`; `send` needs a real click (transient user activation), trims,
-// takes 1–280 characters, and posts nothing else. The main process checks it all again.
+// the canvas page's way out. The page's own
+// `groverCanvas.send` is the shim the serve route injects; on the desktop the shim hands its
+// v1 `send` message to `window.groverCanvasHost.post`, built here from what the preload hands in
+// (the IPC transport and the frame's user activation), so it runs in a plain Node spec. It exists
+// only in the top frame of a view the main process started with `--grover-canvas=<threadId>`. It
+// checks the activation here, in the preload's isolated world the page can't touch, and the words;
+// main checks the rest again and answers the `ack`.
 
 export interface CanvasIo {
-  /** `ipcRenderer.invoke` on the canvas page's channel. */
-  send(words: string): Promise<unknown>
+  /** `ipcRenderer.invoke` on the canvas page's channel, with the v1 `send` message. */
+  send(msg: unknown): Promise<unknown>
   /** `navigator.userActivation.isActive`: the person clicked or typed just now. */
   active(): boolean
 }
 
-export interface GroverCanvas {
-  /** Posts `words` in the chat as the person who clicked; false when it was refused. */
-  send(words: string): Promise<boolean>
+/** the desktop's transport, `window.groverCanvasHost`. */
+export interface GroverCanvasHost {
+  /** Hands a v1 `send` to the host; the `ack`, or null for anything that is not a v1 `send`. */
+  post(msg: unknown): Promise<CanvasAckMessage | null>
 }
 
 /** the chat this canvas view was opened for, from its arguments, or null. */
@@ -27,21 +37,26 @@ export function canvasThreadArg(argv: readonly string[]): string | null {
   return canvasThreadIdSchema.safeParse(id).success ? id : null
 }
 
-/** whether this frame gets `groverCanvas` at all: the canvas view's top frame only. */
+/** whether this frame gets `groverCanvasHost`: the canvas view’s top frame only. */
 export const exposesCanvas = (o: { threadId: string | null; isMainFrame: boolean }): boolean =>
   o.threadId !== null && o.isMainFrame
 
-export function buildCanvasApi(io: CanvasIo): GroverCanvas {
+/** the transport the shim uses at the top level of a desktop canvas tab. */
+export function buildCanvasHost(io: CanvasIo): GroverCanvasHost {
   return {
-    async send(raw) {
+    async post(raw) {
+      // a host answers a version (or anything) it doesn't know with nothing.
+      const m = canvasSendSchema.safeParse(raw)
+      if (!m.success) return null
+      const no = canvasAck(m.data.id, false)
       // a timer, a load handler or a promise chain has no user activation.
-      if (!io.active()) return false
-      const words = canvasWords(raw)
-      if (words === null) return false
+      if (!io.active()) return no
+      if (canvasWords(m.data.words) === null) return no
       try {
-        return (await io.send(words)) === true
+        const ack = canvasAckSchema.safeParse(await io.send(m.data))
+        return ack.success && ack.data.id === m.data.id ? ack.data : no
       } catch {
-        return false
+        return no
       }
     },
   }

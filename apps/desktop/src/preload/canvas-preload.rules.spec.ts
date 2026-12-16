@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CANVAS_PAGE_SEND } from '../contracts/canvas-address'
+import { canvasAck } from '../contracts/canvas-protocol'
 import {
-  buildCanvasApi,
+  buildCanvasHost,
   canvasThreadArg,
   exposesCanvas,
   NO_WEBRTC,
@@ -10,56 +11,80 @@ import {
 } from './canvas-preload.rules'
 
 // the canvas tab's own preload exposes only
-// `groverCanvas.send`, only in the canvas view's top frame, only on a real click, 1–280 characters.
+// `groverCanvasHost.post`, the transport the served shim uses, only in the canvas view's top frame;
+// it checks the click here and hands the v1 `send` to main, whose `ack` it passes back.
 
-function rig(active = true) {
-  const sent: string[] = []
+const msg = (o: Record<string, unknown> = {}) => ({
+  grover: 'canvas',
+  v: 1,
+  kind: 'send',
+  id: 'k1',
+  words: 'picked Fri AM',
+  ...o,
+})
+
+function rig(
+  active = true,
+  answer: (m: unknown) => unknown = (m) => canvasAck((m as { id: string }).id, true),
+) {
+  const sent: unknown[] = []
   let isActive = active
-  const api = buildCanvasApi({
-    send: (w) => {
-      sent.push(w)
-      return Promise.resolve(true)
+  const host = buildCanvasHost({
+    send: (m) => {
+      sent.push(m)
+      return Promise.resolve(answer(m))
     },
     active: () => isActive,
   })
-  return { api, sent, setActive: (a: boolean) => void (isActive = a) }
+  return { host, sent, setActive: (a: boolean) => void (isActive = a) }
 }
 
-describe('window.groverCanvas', () => {
-  it('exposes send and nothing else', () => {
-    expect(Object.keys(rig().api)).toEqual(['send'])
+describe('window.groverCanvasHost, the desktop transport', () => {
+  it('exposes post and nothing else', () => {
+    expect(Object.keys(rig().host)).toEqual(['post'])
   })
 
-  it('a click sends the trimmed words', async () => {
+  it('a click hands the v1 send to main and passes back its ack', async () => {
     const r = rig()
-    await expect(r.api.send('  picked Fri AM ')).resolves.toBe(true)
-    expect(r.sent).toEqual(['picked Fri AM'])
+    await expect(r.host.post(msg())).resolves.toEqual(canvasAck('k1', true))
+    expect(r.sent).toEqual([msg()])
   })
 
-  it('without user activation (a timer, on load) nothing is sent', async () => {
+  it('without user activation (a timer, on load) nothing is sent; ok false', async () => {
     const r = rig(false)
-    await expect(r.api.send('picked Fri AM')).resolves.toBe(false)
+    await expect(r.host.post(msg())).resolves.toEqual(canvasAck('k1', false))
     expect(r.sent).toEqual([])
     r.setActive(true)
-    await expect(r.api.send('picked Fri AM')).resolves.toBe(true)
+    await expect(r.host.post(msg())).resolves.toEqual(canvasAck('k1', true))
   })
 
-  it('overlong, empty or non-text words are refused before they leave', async () => {
+  it('overlong or empty words are refused before they leave; ok false', async () => {
     const r = rig()
-    for (const w of ['x'.repeat(281), '', '   ', 7, { words: 'x' }, null])
-      await expect(r.api.send(w as string)).resolves.toBe(false)
+    for (const words of ['x'.repeat(281), '', '   '])
+      await expect(r.host.post(msg({ words }))).resolves.toEqual(canvasAck('k1', false))
     expect(r.sent).toEqual([])
-    await expect(r.api.send('x'.repeat(280))).resolves.toBe(true)
   })
 
-  it('a refusal or a failed transport resolves false, never throws into the page', async () => {
-    const no = buildCanvasApi({ send: () => Promise.resolve(false), active: () => true })
-    await expect(no.send('hi')).resolves.toBe(false)
-    const broken = buildCanvasApi({
+  it('a message that is not a v1 send gets no answer and never leaves', async () => {
+    const r = rig()
+    for (const bad of [msg({ v: 2 }), msg({ extra: 1 }), { words: 'hi' }, 'hi', null])
+      await expect(r.host.post(bad)).resolves.toBeNull()
+    expect(r.sent).toEqual([])
+  })
+
+  it('a refusal, a stray answer or a failed transport is ok false, never a throw into the page', async () => {
+    await expect(rig(true, () => canvasAck('k1', false)).host.post(msg())).resolves.toEqual(
+      canvasAck('k1', false),
+    )
+    await expect(rig(true, () => canvasAck('other', true)).host.post(msg())).resolves.toEqual(
+      canvasAck('k1', false),
+    )
+    await expect(rig(true, () => null).host.post(msg())).resolves.toEqual(canvasAck('k1', false))
+    const broken = buildCanvasHost({
       send: () => Promise.reject(new Error('x')),
       active: () => true,
     })
-    await expect(broken.send('hi')).resolves.toBe(false)
+    await expect(broken.post(msg())).resolves.toEqual(canvasAck('k1', false))
   })
 
   it('only a view started with --grover-canvas=<threadId>, and only its top frame', () => {
@@ -72,10 +97,11 @@ describe('window.groverCanvas', () => {
     expect(exposesCanvas({ threadId: null, isMainFrame: true })).toBe(false)
   })
 
-  it('the canvas preload never exposes groverDesktop or any bridge channel', () => {
+  it('the canvas preload exposes only groverCanvasHost, never groverDesktop or a bridge channel', () => {
     const src = readFileSync(join(__dirname, 'canvas.ts'), 'utf8')
     expect(src.match(/exposeInMainWorld/g)).toHaveLength(1)
-    expect(src).toMatch(/exposeInMainWorld\(\s*'groverCanvas'/)
+    expect(src).toMatch(/exposeInMainWorld\(\s*'groverCanvasHost'/)
+    expect(src).not.toMatch(/'groverCanvas'/)
     expect(src).not.toMatch(
       /groverDesktop|BRIDGE_CHANNELS|buildApi|ipcRenderer\.on\b|ipcRenderer\.send\b/,
     )

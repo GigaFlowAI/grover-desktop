@@ -53,7 +53,7 @@ const text = (data: readonly SessionData[]): string =>
 
 describe('the session@1 contract', () => {
   it('session@1 has its calls and the byte stream; 1.7.0 adds listAdapters, nudge and replay', () => {
-    expect(BRIDGE_VERSION).toBe('1.8.0')
+    expect(BRIDGE_VERSION).toBe('1.9.0')
     expect(CAPABILITIES).toContain('session@1')
     const session = Object.values(BRIDGE_CHANNELS).filter((c) => c.capability === 'session@1')
     expect(session.map((c) => c.channel).sort()).toEqual(

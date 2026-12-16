@@ -10,7 +10,7 @@ import { scaleRect } from '../shell/placement.rules'
 import { assertBrowserPartition, browserPartitionFor } from '../tabs/partitions'
 import { closeViews, restoreEntries, snapshotOf, wipeEverything } from './person-entries'
 import type { PersonFailure, PersonTabsCore, PersonTabsDeps, PersonViewHooks } from './person-view'
-import { personTabOf, type Entry } from './person-entry'
+import { personTabOf, remember, sleep, type Entry } from './person-entry'
 import { pendingWipes } from './pending-wipes'
 
 export type {
@@ -79,22 +79,6 @@ export function createPersonTabs(d: PersonTabsDeps): PersonTabsCore {
 
   const live = (): Entry[] => [...entries.values()].filter((e) => e.view !== null)
 
-  /** Keeps what the page said, so a sleeping tab still has its address and title. */
-  const remember = (e: Entry): void => {
-    const s = e.view?.state()
-    if (!s) return
-    if (s.url) e.url = s.url
-    if (s.title) e.title = s.title
-  }
-
-  const sleep = (e: Entry): void => {
-    remember(e)
-    e.view?.unplace()
-    e.view?.destroy()
-    e.view = null
-    e.shown = false
-  }
-
   /** room for one more live view, by sleeping the least recently shown hidden non-private tab. */
   const makeRoom = (except?: BrowserTabId, mayEvict = true): boolean => {
     if (live().length < MAX_PERSON_TABS) return true
@@ -130,6 +114,12 @@ export function createPersonTabs(d: PersonTabsDeps): PersonTabsCore {
           log('browser_popup_dropped')
         }
       }
+    },
+    downloaded(name) {
+      const e = entries.get(id)
+      if (!e?.view) return
+      e.download = { name: name.slice(0, 200), at: now() }
+      emit(e.threadId)
     },
     crashed() {
       const e = entries.get(id)

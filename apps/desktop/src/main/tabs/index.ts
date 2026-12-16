@@ -1,7 +1,9 @@
-import type { BaseWindow } from 'electron'
+import { app, type BaseWindow } from 'electron'
 import type { Rect } from '../../contracts/bridge'
 import type { DesktopModule } from '../compose'
-import { electronPanes, windowHost } from './electron'
+import { userDataAccountFile } from './account-file'
+import { createAccountedTabs } from './account-tabs'
+import { electronPanes, windowHost, wipeHostProfile } from './electron'
 import { TabManager } from './manager'
 import type { Pane, TabHost } from './types'
 
@@ -41,9 +43,20 @@ export const tabsModule: DesktopModule = {
   name: 'tabs',
   register(deps) {
     const manager = new TabManager({ panes: electronPanes, host: lateHost, log: deps.log })
-    deps.ports.provide('tabs', manager)
+    // the host profile follows the account the page names (the shell binds
+    // `followWorkAccount` to `session.account`); a tab opens in it only after its wipe.
+    const accounted = createAccountedTabs({
+      tabs: manager,
+      file: userDataAccountFile(app.getPath('userData')),
+      wipe: wipeHostProfile,
+      log: deps.log,
+    })
+    deps.ports.provide('tabs', accounted)
+    deps.ports.provide('tabsAccount', accounted)
     return () => manager.disposeAll()
   },
 }
 
 export { TabManager } from './manager'
+export { followWorkAccount } from './account-tabs'
+export type { AccountedTabs } from './account-tabs'

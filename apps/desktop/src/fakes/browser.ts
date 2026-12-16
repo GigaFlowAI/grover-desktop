@@ -33,6 +33,8 @@ export interface FakePersonView extends PersonView {
   readonly calls: string[]
   changed(): void
   popup(url: string): void
+  /** the page's session saved a download (the file name only). */
+  download(name: string): void
   crash(): void
 }
 
@@ -91,6 +93,7 @@ export function fakePersonViews(): FakePersonViews {
         },
         changed: () => hooks.changed(),
         popup: (url) => hooks.popup(url),
+        download: (name) => hooks.downloaded(name),
         crash: () => hooks.crashed(),
       }
       made.push(v)

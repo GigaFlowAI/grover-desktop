@@ -14,6 +14,8 @@ export interface Entry {
   /** The renderer died: only an explicit reload wakes it, never a show. */
   crashed: boolean
   shown: boolean
+  /** the last file saved, shown as a note; never saved to disk with the tabs. */
+  download?: { name: string; at: number }
   /** When it was last shown or hidden from view, for the least-recently-shown rule. */
   stamp: number
 }
@@ -31,5 +33,23 @@ export const personTabOf = (e: Entry): BrowserTab => {
     private: e.private,
     sleeping: e.view === null,
     shown: e.shown,
+    ...(e.download ? { download: e.download } : {}),
   }
+}
+
+/** Keeps what the page said, so a sleeping tab still has its address and title. */
+export const remember = (e: Entry): void => {
+  const s = e.view?.state()
+  if (!s) return
+  if (s.url) e.url = s.url
+  if (s.title) e.title = s.title
+}
+
+/** Puts the tab to sleep: its view is closed, its address and title kept. */
+export const sleep = (e: Entry): void => {
+  remember(e)
+  e.view?.unplace()
+  e.view?.destroy()
+  e.view = null
+  e.shown = false
 }

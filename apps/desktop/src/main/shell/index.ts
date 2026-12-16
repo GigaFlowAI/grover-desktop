@@ -7,6 +7,7 @@ import { createSetup, type SetupDevice } from '../setup/setup'
 import type { DeviceStatus, SetupArea } from '../../contracts/bridge'
 import type { TabsPort } from '../../contracts/tabs'
 import { bindBrowserWindow, followPageAccount } from '../browser'
+import { followWorkAccount } from '../tabs'
 import { electronMainView } from './main-view'
 import { electronCanvasViews, registerCanvasSend } from '../canvas/canvas-electron'
 import { createCanvasTab } from '../canvas/canvas-tab'
@@ -177,6 +178,13 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         ? followPageAccount(sessions.pageAccount, browser)
         : () => undefined
 
+      // Grover's work tabs' profile follows the same account: another account, signed out
+      // or a 401 empties it before a work tab opens in it again.
+      const workTabs = maybe(deps, 'tabsAccount')
+      const stopWorkAccount = workTabs
+        ? followWorkAccount(sessions.pageAccount, workTabs)
+        : () => undefined
+
       // a main-frame navigation or reload leaves no tab over the next page.
       wc.on('did-start-navigation', (e) => {
         if (!e.isMainFrame || e.isSameDocument) return
@@ -326,6 +334,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         app.off('second-instance', onSecond)
         app.off('open-url', onOpenUrl)
         stopAccount()
+        stopWorkAccount()
         stopBridge()
         stopCanvasSend()
         canvas.close()

@@ -47,6 +47,8 @@ export interface TabManagerOptions {
 interface Tab {
   readonly id: TabId
   readonly pane: Pane
+  /** The profile the tab runs in. */
+  readonly partition: string
   readonly driver: TabDriver
   readonly title: string
   lastStep: number
@@ -139,6 +141,7 @@ export class TabManager implements TabsPort {
     const tab: Tab = {
       id,
       pane,
+      partition,
       driver,
       title: input.title,
       lastStep: this.now(),
@@ -252,6 +255,11 @@ export class TabManager implements TabsPort {
     t.lose(reason)
     this.dispose(t)
     this.emit({ type: 'failed', id: t.id, reason })
+  }
+
+  /** the account's boundary closes every tab and view page that runs in `partition`. */
+  closeInPartition(partition: string): void {
+    for (const t of [...this.tabs.values()]) if (t.partition === partition) void this.close(t.id)
   }
 
   /** closes (and reports `idle`) every tab with no step for `TAB_IDLE_MS`. */

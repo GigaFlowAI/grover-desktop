@@ -10,8 +10,10 @@ import {
 } from '../shell/helpers'
 
 // the real canvas tab in the real shell, under xvfb.
-// The fixture origin serves a made-up canvas with the API's CSP; the main view opens it
-// through `canvas@1` and listens with `onSend`. Every abuse path a page could try is tried here.
+// The fixture origin serves a made-up canvas with the API's CSP and a stand-in of its shim
+// the main view opens it through `canvas@1` and listens with `onSend`. the page's
+// send travels as the v1 message over the canvas preload's transport. Every abuse path a page could
+// try is tried here.
 let mainJs = ''
 let fixtures: Fixtures
 let running: Running | null = null
@@ -93,16 +95,17 @@ async function openCanvas(r: Running, n = 1): Promise<void> {
   )
 }
 
-test('the canvas tab shows the keyed page with only groverCanvas.send', async () => {
+test('the canvas tab shows the keyed page with only the shim’s groverCanvas.send over groverCanvasHost.post', async () => {
   const r = await launch()
   await openCanvas(r)
   const seen = await inCanvas<Record<string, unknown>>(
     r,
-    `({ desktop: typeof window.groverDesktop, canvas: Object.keys(window.groverCanvas), node: typeof require, proc: typeof process, origin: window.origin, cookie: (() => { try { return document.cookie } catch (e) { return 'blocked' } })() })`,
+    `({ desktop: typeof window.groverDesktop, canvas: Object.keys(window.groverCanvas), host: Object.keys(window.groverCanvasHost), node: typeof require, proc: typeof process, origin: window.origin, cookie: (() => { try { return document.cookie } catch (e) { return 'blocked' } })() })`,
   )
   expect(seen).toEqual({
     desktop: 'undefined',
     canvas: ['send'],
+    host: ['post'],
     node: 'undefined',
     proc: 'undefined',
     origin: 'null', // CSP sandbox: an opaque origin, nothing shared with the app's
@@ -120,7 +123,7 @@ test('the canvas tab shows the keyed page with only groverCanvas.send', async ()
   screenshot('canvas-01-tab')
 })
 
-test('a real click sends its words to the main view, as { threadId, words }', async () => {
+test('a real click sends its words to the main view, as { threadId, words }, and the page gets ok', async () => {
   const r = await launch()
   await openCanvas(r)
   await realClick(r, '#pick')

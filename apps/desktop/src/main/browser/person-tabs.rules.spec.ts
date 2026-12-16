@@ -527,3 +527,18 @@ describe('a view that fails to start leaves no entry', () => {
     expect(tabs.list(CREW)[0]?.sleeping).toBe(true)
   })
 })
+
+describe('the "Saved to Downloads" note', () => {
+  it('a saved download is pushed as the file name and a time, nothing else (no path)', () => {
+    const { tabs, views, events } = setup()
+    const id = open(tabs, 'docs.example.com')
+    expect(tabs.list(CREW)[0]).not.toHaveProperty('download')
+    views.made[0]?.download('rota-dana.pdf')
+    const note = tabs.list(CREW).find((t) => t.id === id)?.download
+    expect(Object.keys(note ?? {}).sort()).toEqual(['at', 'name'])
+    expect(note?.name).toBe('rota-dana.pdf')
+    expect(typeof note?.at).toBe('number')
+    expect(JSON.stringify(events.at(-1))).not.toMatch(/Users|Downloads/)
+    expect(events.at(-1)?.tabs[0]?.download?.name).toBe('rota-dana.pdf')
+  })
+})

@@ -42,6 +42,8 @@ export interface PersonViewHooks {
   changed(): void
   /** the page asked for a window. */
   popup(url: string): void
+  /** a download was saved; the file name only (never the folder). */
+  downloaded(name: string): void
   /** The page's renderer died. */
   crashed(): void
 }

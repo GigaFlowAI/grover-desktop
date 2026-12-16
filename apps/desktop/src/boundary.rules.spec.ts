@@ -125,12 +125,18 @@ describe('the browser part never runs or reads what the Messages part does', () 
 })
 
 describe('the canvas tab’s preload is its own, narrower one', () => {
-  it('preload/canvas.ts imports only electron, the canvas contract and its own rules', () => {
+  it('preload/canvas.ts imports only electron, the canvas contracts and its own rules', () => {
     for (const f of ['src/preload/canvas.ts', 'src/preload/canvas-preload.rules.ts'])
       expect({
         f,
         imports: importsOf(read(f)).filter(
-          (i) => !['electron', '../contracts/canvas-address', './canvas-preload.rules'].includes(i),
+          (i) =>
+            ![
+              'electron',
+              '../contracts/canvas-address',
+              '../contracts/canvas-protocol',
+              './canvas-preload.rules',
+            ].includes(i),
         ),
       }).toEqual({ f, imports: [] })
   })

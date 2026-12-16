@@ -19,7 +19,8 @@ import {
   browserTabSchema,
   type BrowserApi,
 } from './browser'
-import { CANVAS_WORDS_MAX, canvasThreadIdSchema } from './canvas-address'
+import { canvasThreadIdSchema } from './canvas-address'
+import { CANVAS_WORDS_MAX } from './canvas-protocol'
 import { channelName, ipcErrorSchema, type ChannelName, type ChannelSchema } from './ipc'
 import {
   sessionAccountArgsSchema,
@@ -58,7 +59,8 @@ export * from './session'
 // computer sees them, local and read-only), `session.nudge` and `session.replay`; additive.
 
 // 1.8.0: `session.account` takes an optional reason with a null account.
-export const BRIDGE_VERSION = '1.8.0' // semver; minor = additive, major = breaking
+// 1.9.0: `BrowserTab.download`, the last file a tab saved (name only, and when); additive.
+export const BRIDGE_VERSION = '1.9.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([

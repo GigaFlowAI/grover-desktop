@@ -80,6 +80,22 @@ describe('downloads go to the system Downloads folder, no dialog', () => {
     expect(d.saved).toEqual(['/Users/priya/Downloads/rota.pdf'])
   })
 
+  it('the saved callback hears the file name only, never the folder', () => {
+    const s = fakeSession()
+    const heard: string[] = []
+    saveDownloadsOf(
+      s.ses,
+      7,
+      () => '/Users/priya/Downloads',
+      undefined,
+      (it, dir) => `${dir}/${it.getFilename()}`,
+      (name) => void heard.push(name),
+    )
+    s.download(item('rota-luis.pdf').i, 7)
+    s.download(item('other.pdf').i, 8) // another tab's download
+    expect(heard).toEqual(['rota-luis.pdf'])
+  })
+
   it('a download is saved under a unique name (the same file twice is not overwritten)', () => {
     const s = fakeSession()
     const taken = new Set<string>()

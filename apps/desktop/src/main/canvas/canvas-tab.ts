@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { rectIsVisible, type CanvasOpen, type CanvasSent, type Rect } from '../../contracts/bridge'
-import { canvasAddress, canvasPageSendSchema, canvasWords } from '../../contracts/canvas-address'
+import { canvasAddress } from '../../contracts/canvas-address'
+import {
+  canvasAck,
+  canvasRefusalEvent,
+  hostAccepts,
+  sendLimit,
+  type CanvasAckMessage,
+} from '../../contracts/canvas-protocol'
 import { scaleRect } from '../shell/placement.rules'
 
 // the canvas tab, its own kind of tab. One at a time
@@ -8,8 +15,10 @@ import { scaleRect } from '../shell/placement.rules'
 // cloud opened them; this one exists because the person opened a chat). It shows only its chat's
 // keyed canvas address, in its own in-memory partition per chat (made once per chat and run, its
 // storage wiped each time the tab closes: Electron never frees a session), and the page's one way out is
-// `groverCanvas.send`: checked here to come from this tab's top frame on its canvas address, held
-// to 1–280 characters, and capped at 1 a second and 20 a minute, then handed to the main view only.
+// `groverCanvas.send` (the shim's v1 `send` over the preload's transport): checked
+// here with the shared host checks (`hostAccepts`: this tab's top frame on its canvas address, a v1
+// message, 1–280 characters, at most 1 a second and 20 a minute; the preload checked the click),
+// then handed to the main view only, and answered with an `ack`.
 // No Electron here: `canvas-electron.ts` builds the real view (through `secureView()`) and
 // this runs in a plain Node spec against a fake one.
 
@@ -77,25 +86,11 @@ export interface CanvasTab {
   /** The open chat, or null. */
   current(): string | null
   onSend(fn: (sent: CanvasSent) => void): () => void
-  /** a message on the canvas page's channel; true when it was handed to the main view. */
-  receive(sender: CanvasSender, raw: unknown): boolean
-}
-
-/** at most 1 a second and 20 a minute. */
-export const SEND_GAP_MS = 1_000
-export const SEND_PER_MINUTE = 20
-
-export function sendLimit(now: () => number = Date.now): () => boolean {
-  const times: number[] = []
-  return () => {
-    const t = now()
-    while (times.length > 0 && t - (times[0] ?? 0) >= 60_000) times.shift()
-    const last = times[times.length - 1]
-    if (last !== undefined && t - last < SEND_GAP_MS) return false
-    if (times.length >= SEND_PER_MINUTE) return false
-    times.push(t)
-    return true
-  }
+  /**
+   * a v1 `send` on the canvas page's channel. Its `ack` (`ok`: handed to the
+   * main view), or null for a stranger or a message that is not v1 (answered with nothing).
+   */
+  receive(sender: CanvasSender, raw: unknown): CanvasAckMessage | null
 }
 
 export function createCanvasTab(d: CanvasTabDeps): CanvasTab {
@@ -169,27 +164,25 @@ export function createCanvasTab(d: CanvasTabDeps): CanvasTab {
     },
     receive(sender, raw) {
       const o = open
-      // only this tab's top frame, on its own canvas address.
-      if (
-        !o ||
-        sender.contentsId !== o.view.contentsId ||
-        !sender.isMainFrame ||
-        !canvasAddress(sender.url, d.origin, o.threadId)
-      ) {
-        log('canvas_send_refused')
-        return false
+      const v = hostAccepts({
+        raw,
+        // only this tab's top frame, on its own canvas address.
+        fromCanvas:
+          o !== null &&
+          sender.contentsId === o.view.contentsId &&
+          sender.isMainFrame &&
+          canvasAddress(sender.url, d.origin, o.threadId),
+        // the preload checked the click in its isolated world; main can't see it.
+        active: true,
+        frameThread: o?.threadId ?? null,
+        openThread: o?.threadId ?? null,
+        allow,
+      })
+      if (!v.post) {
+        log(canvasRefusalEvent(v.reason)) // dropped
+        return v.ack
       }
-      const parsed = canvasPageSendSchema.safeParse(raw)
-      const words = parsed.success ? canvasWords(parsed.data.words) : null
-      if (words === null) {
-        log('canvas_send_invalid')
-        return false
-      }
-      if (!allow()) {
-        log('canvas_send_flood') // dropped
-        return false
-      }
-      const sent: CanvasSent = { threadId: o.threadId, words }
+      const sent: CanvasSent = { threadId: v.threadId, words: v.words }
       for (const l of listeners) {
         try {
           l(sent)
@@ -197,7 +190,7 @@ export function createCanvasTab(d: CanvasTabDeps): CanvasTab {
           log('canvas_send_listener_failed')
         }
       }
-      return true
+      return canvasAck(v.id, true)
     },
   }
 }

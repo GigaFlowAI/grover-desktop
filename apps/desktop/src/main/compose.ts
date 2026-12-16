@@ -2,6 +2,7 @@ import type { TabsPort } from '../contracts/tabs'
 import type { Capabilities, MenuEntry } from './capabilities/types'
 import type { SetupDevice } from './setup/setup'
 import { tabsModule } from './tabs'
+import type { AccountedTabs } from './tabs/account-tabs'
 import { browserModule } from './browser'
 import type { AccountTabs } from './browser/person-tabs'
 import { shellModule } from './shell'
@@ -20,6 +21,8 @@ import type { SessionAdapterLister } from './session-host/session-bridge'
 /** What one module publishes for the others. A module adds its key here when it adds its line. */
 export interface PortMap {
   tabs: TabsPort
+  /** the same tabs, with the page's account (the host profile follows it). */
+  tabsAccount: AccountedTabs
   /** Canvas browser tabs: the tabs a person opens, outside `tabs`. */
   browser: AccountTabs
   /** the capability registry: the manifest, its changes, setup and menu items. */

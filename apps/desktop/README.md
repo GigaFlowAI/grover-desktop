@@ -1,8 +1,14 @@
 # Grover desktop
 
-The Grover desktop app: a thin Electron shell that loads the Grover web app, gives it real browser
-tabs, and (on a Mac) runs texts in its own Messages part. It talks to Grover only through
-`@grover/device-protocol`.
+The Grover desktop app: a thin Electron shell that loads the Grover web app and lends it this
+computer's machine powers, and nothing else: real browser tabs, texts in its own Messages part (on a
+Mac), and a terminal (a PTY) that runs the coding agents you have installed, such as Claude Code.
+Every screen and every product rule lives in the web app; this app runs processes, moves bytes and
+shows native views. Each power is a versioned bridge capability with a defined behaviour in a plain
+browser. It talks to Grover only through `@grover/device-protocol`.
+
+The coding-agent session engine that runs in it today (the terminal screen, who may type, when Grover
+nudges the agent) is moving to the web app, so that only the PTY stays here.
 
 ```sh
 pnpm --dir apps/desktop setup      # Electron's binary, once

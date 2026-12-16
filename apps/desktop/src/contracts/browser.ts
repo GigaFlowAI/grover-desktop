@@ -13,6 +13,17 @@ export const browserTabIdSchema = z
   .regex(/^btab-[0-9a-f-]{8,}$/i)
 export type BrowserTabId = z.infer<typeof browserTabIdSchema>
 
+/**
+ * the last download a tab saved, for the "Saved to Downloads" note. The file
+ * name only, never the path (the person's home folder is private), and when it was saved (epoch
+ * ms) so the page can fade the note out. Absent until a download is saved.
+ */
+export const downloadNoteSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  at: z.number().int().nonnegative(),
+})
+export type DownloadNote = z.infer<typeof downloadNoteSchema>
+
 /** `url` is the full URL and crosses only this local bridge, to the main view. */
 export const browserTabSchema = z.strictObject({
   id: browserTabIdSchema,
@@ -25,6 +36,7 @@ export const browserTabSchema = z.strictObject({
   private: z.boolean(),
   sleeping: z.boolean(),
   shown: z.boolean(),
+  download: downloadNoteSchema.exactOptional(),
 })
 export type BrowserTab = z.infer<typeof browserTabSchema>
 

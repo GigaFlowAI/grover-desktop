@@ -1,9 +1,5 @@
-import {
-  CANVAS_WORDS_MAX,
-  canvasAddress,
-  canvasRequestAllowed,
-  canvasWords,
-} from './canvas-address'
+import { canvasAddress, canvasRequestAllowed } from './canvas-address'
+import { CANVAS_WORDS_MAX, canvasWords } from './canvas-protocol'
 import { refusedAddress } from './view-address'
 
 // the canvas tab's own allow rule.
