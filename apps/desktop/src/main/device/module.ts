@@ -1,0 +1,79 @@
+import { release } from 'node:os'
+import { join } from 'node:path'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import type { DesktopModule } from '../compose'
+import { currentPlatform } from '../../platform'
+import { createDevice, type Device } from './device'
+import { safeStorageSecret } from './safe-store'
+import { electronCookies } from './view/electron-cookies'
+
+// the device channel as a module of the main process
+// (listed in `compose.ts`). It needs the tabs port and the capability
+// registry's port (its manifest), so it is listed after both. Electron
+// is required inside `register`, so a Jest spec that imports this file never loads it.
+
+let running: Device | null = null
+
+/** The running device channel, for the shell's deep link (`grover://pair`) and `device.status`. */
+export function currentDevice(): Device | null {
+  return running
+}
+
+export function createDeviceModule(
+  opts: { readonly allowPlainText?: boolean } = {},
+): DesktopModule {
+  return {
+    name: 'device',
+    async register(deps) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- see the note above
+      const { app, safeStorage, powerMonitor } = require('electron') as typeof import('electron')
+      const platform = currentPlatform()
+      const deviceName = `Grover desktop (${platform})`.slice(0, 80)
+      const capabilities = deps.ports.need('capabilities')
+      const dir = app.getPath('userData')
+      await mkdir(dir, { recursive: true })
+      const device = createDevice({
+        tabs: deps.ports.need('tabs'),
+        secrets: safeStorageSecret(
+          safeStorage,
+          { readFile, writeFile, rm },
+          join(dir, 'device.bin'),
+          opts,
+        ),
+        fetch: async (url, init) => {
+          const res = await fetch(url, init)
+          return { status: res.status, json: () => res.json() }
+        },
+        apiBase: `${deps.origin}/api/v1`,
+        version: app.getVersion(),
+        platform,
+        osVersion: release().slice(0, 40),
+        deviceName,
+        manifest: () => capabilities.manifest(),
+        onManifest: (fn) => capabilities.onChange(fn),
+        log: deps.log,
+        cookies: electronCookies, // an ephemeral view session's cookie store
+      })
+      await device.start()
+      running = device
+      // `setup@1` reads the state and pairs through this (the shell looks it up per call).
+      deps.ports.provide('device', {
+        status: () => device.status(),
+        name: deviceName,
+        pair: (link) => device.pair(link),
+      })
+      const wake = (): void => device.retryNow()
+      powerMonitor.on('resume', wake)
+      // The module stops only as the app quits (`boot.ts`): say so, so the API fails this
+      // computer's open tabs at once instead of waiting for it to come back.
+      return async () => {
+        powerMonitor.off('resume', wake)
+        running = null
+        await device.quit()
+      }
+    },
+  }
+}
+
+/** The shipped module: never stores a token the OS cannot really encrypt. */
+export const deviceModule: DesktopModule = createDeviceModule()

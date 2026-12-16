@@ -1,0 +1,35 @@
+{
+  "type": "hello",
+  "protocol": "1.4",
+  "theme": "dark",
+  "manifest": {
+    "v": 2,
+    "platform": "macos",
+    "osVersion": "16.0",
+    "appVersion": "2.0.0",
+    "arch": "arm64",
+    "capabilities": {
+      "browser.tabs": {
+        "version": 3,
+        "on": true,
+        "paused": false,
+        "permissions": {},
+        "profiles": 2
+      },
+      "screen.capture": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "screen_recording": "granted" }
+      },
+      "texts.watch": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted", "notifications": "granted" },
+        "via": "imessage"
+      }
+    }
+  },
+  "tools": []
+}

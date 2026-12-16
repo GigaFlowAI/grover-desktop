@@ -1,0 +1,16 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000005",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "c5",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"done\":1,\"snapshot\":{\"title\":\"Example\",\"url\":\"https://example.com/\",\"lines\":[{\"ref\":\"e1\",\"role\":\"link\",\"name\":\"More information\",\"href\":\"https://www.iana.org/domains/example\"},{\"ref\":\"e2\",\"role\":\"textbox\",\"name\":\"Search\",\"value\":\"rooms\"},{\"ref\":\"e3\",\"role\":\"password\",\"name\":\"Password\"}],\"hash\":\"h2\"}}"
+        }
+      ]
+    }
+  }
+}

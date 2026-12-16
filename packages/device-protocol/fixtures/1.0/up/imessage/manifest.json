@@ -1,0 +1,29 @@
+{
+  "type": "manifest",
+  "manifest": {
+    "v": 1,
+    "platform": "macos",
+    "osVersion": "15.2",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "texts.read": {
+        "version": 1,
+        "on": true,
+        "paused": true,
+        "permissions": { "full_disk_access": "granted" }
+      },
+      "texts.send": {
+        "version": 1,
+        "on": true,
+        "paused": true,
+        "permissions": { "automation_messages": "granted" }
+      },
+      "texts.watch": {
+        "version": 1,
+        "on": true,
+        "paused": true,
+        "permissions": { "full_disk_access": "granted" }
+      }
+    }
+  }
+}

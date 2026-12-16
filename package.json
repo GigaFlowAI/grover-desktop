@@ -1,0 +1,19 @@
+{
+  "name": "grover-desktop",
+  "private": true,
+  "description": "The Grover desktop app: the open-source Mac app that gives Grover real browser tabs and runs texts on your own Mac.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GigaFlowAI/grover-desktop.git"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "check": "pnpm typecheck && pnpm test && sh -n install.sh",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "packageManager": "pnpm@11.8.0"
+}

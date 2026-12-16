@@ -1,0 +1,132 @@
+import type { TabsPort } from '../contracts/tabs'
+import type { Capabilities, MenuEntry } from './capabilities/types'
+import type { SetupDevice } from './setup/setup'
+import { tabsModule } from './tabs'
+import { browserModule } from './browser'
+import type { AccountTabs } from './browser/person-tabs'
+import { shellModule } from './shell'
+import { capabilitiesModule } from './capabilities'
+import { deviceModule } from './device'
+import { sessionsModule, type SessionsPort } from './session-host/module'
+import type { SessionAdapterLister } from './session-host/session-bridge'
+
+// the one place the main process is wired. `MODULES` is the
+// list; each module is one line (tabs, the shell and bridge, the device channel, …) so parallel
+// changes conflict on at most that line. A module is `register(deps)`: it
+// publishes what others use (`deps.ports.provide`), asks for what it needs (`deps.ports.need`) and
+// returns what undoes it. Modules register in list order, so a module that provides a port comes
+// before the ones that need it (tabs before the shell and the device channel).
+
+/** What one module publishes for the others. A module adds its key here when it adds its line. */
+export interface PortMap {
+  tabs: TabsPort
+  /** Canvas browser tabs: the tabs a person opens, outside `tabs`. */
+  browser: AccountTabs
+  /** the capability registry: the manifest, its changes, setup and menu items. */
+  capabilities: Capabilities
+  /** The shell's app menu takes the providers' items (Pause Texts, …). */
+  menu: AppMenu
+  /** The main view, for the drag tile. */
+  mainView: MainView
+  /** The device channel's state and pairing, for `setup@1`. */
+  device: SetupDevice
+  /** Agent sessions: LocalHost, for the shell's `session@1` bridge. */
+  sessions: SessionsPort
+  /** Agent sessions: the registered adapters as this computer sees them, for `listAdapters`. */
+  sessionAdapters: SessionAdapterLister
+}
+
+/** The app menu's slot for provider items (the texts items live in the app's menu). */
+export interface AppMenu {
+  setItems(items: readonly MenuEntry[]): void
+}
+
+/** what a provider may do with the main view. */
+export interface MainView {
+  /** Drags a file out of the main view; false when there is no view to drag from. */
+  drag(file: string): Promise<boolean>
+}
+
+export interface Ports {
+  provide<K extends keyof PortMap>(key: K, port: PortMap[K]): void
+  /** The port a module registered earlier; a missing one is a wiring bug, so it throws. */
+  need<K extends keyof PortMap>(key: K): PortMap[K]
+}
+
+export type Log = (
+  event: string,
+  fields?: Readonly<Record<string, string | number | boolean>>,
+) => void
+
+export interface Deps {
+  /** The web app's origin: the only origin allowed to call the bridge. */
+  readonly origin: string
+  readonly log: Log
+  readonly ports: Ports
+}
+
+export type Stop = () => void | Promise<void>
+
+export interface DesktopModule {
+  readonly name: string
+  register(deps: Deps): Stop | void | Promise<Stop | void>
+}
+
+export function createPorts(): Ports {
+  const held = new Map<keyof PortMap, PortMap[keyof PortMap]>()
+  return {
+    provide(key, port) {
+      if (held.has(key)) throw new Error(`port already provided: ${key}`)
+      held.set(key, port)
+    },
+    need<K extends keyof PortMap>(key: K): PortMap[K] {
+      const port = held.get(key)
+      if (!port) throw new Error(`port not provided yet: ${key} (list its module earlier)`)
+      return port as PortMap[typeof key]
+    },
+  }
+}
+
+// ── The list. One line per module; keep the comment lines between them. ──
+export const MODULES: readonly DesktopModule[] = [
+  tabsModule, // Grover's tabs (provides 'tabs')
+  //
+  browserModule, // a person's own browser tabs, not on TabsPort (provides 'browser')
+  //
+  sessionsModule, // agent sessions: LocalHost, one utilityProcess a session (provides 'sessions', 'sessionAdapters')
+  //
+  shellModule, // the window, the main view, the bridge (provides 'menu', 'mainView')
+  //
+  capabilitiesModule, // the capability registry (provides 'capabilities')
+  //
+  deviceModule, // pairing, the outbound socket, the tab tools, capture
+]
+
+/** Registers `modules` in order; the result stops them in the opposite order. */
+export async function compose(
+  deps: Deps,
+  modules: readonly DesktopModule[] = MODULES,
+): Promise<{ readonly names: readonly string[]; stop(): Promise<void> }> {
+  const stops: Stop[] = []
+  const names: string[] = []
+  for (const m of modules) {
+    if (names.includes(m.name)) throw new Error(`module listed twice: ${m.name}`)
+    try {
+      const stop = await m.register(deps)
+      if (stop) stops.push(stop)
+    } catch (e) {
+      for (const stop of stops.reverse()) await stop() // undo what registered before it
+      throw e
+    }
+    names.push(m.name)
+  }
+  let stopped = false
+  return {
+    names,
+    async stop() {
+      if (stopped) return
+      stopped = true
+      for (const stop of [...stops].reverse()) await stop()
+    },
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "welcome",
+  "protocol": "1.3",
+  "features": ["hello", "welcome", "manifest", "changed", "rpc", "quitting", "frames", "view"],
+  "capabilities": {
+    "browser.tabs": 1,
+    "texts.read": 1,
+    "texts.send": 1,
+    "texts.watch": 1,
+    "browser.view": 1
+  }
+}

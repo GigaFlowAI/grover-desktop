@@ -1,0 +1,13 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000010",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "c10",
+    "method": "tools/call",
+    "params": {
+      "name": "view_sessions",
+      "arguments": {}
+    }
+  }
+}

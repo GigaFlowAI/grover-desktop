@@ -1,0 +1,13 @@
+{
+  "$comment": "the Node runtime the Messages part runs its core on. A pinned official release, 22.14 or later (node:sqlite without a flag, --disable-sigusr1), fetched by checksum at build time from nodejs.org's SHASUMS256.txt; never the build Mac's own Node. build/messages/build.sh checks each tarball against its sha256 and joins the two binaries with lipo.",
+  "version": "22.23.5",
+  "base": "https://nodejs.org/dist/v22.23.5",
+  "darwin-arm64": {
+    "file": "node-v22.23.5-darwin-arm64.tar.gz",
+    "sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d"
+  },
+  "darwin-x64": {
+    "file": "node-v22.23.5-darwin-x64.tar.gz",
+    "sha256": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422"
+  }
+}

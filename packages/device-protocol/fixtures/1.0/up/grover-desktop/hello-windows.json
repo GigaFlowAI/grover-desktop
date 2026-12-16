@@ -1,0 +1,21 @@
+{
+  "type": "hello",
+  "protocol": "1.0",
+  "manifest": {
+    "v": 1,
+    "platform": "windows",
+    "osVersion": "10.0.22631",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "browser.tabs": { "version": 1, "on": true, "paused": false, "permissions": {} }
+    }
+  },
+  "tools": [
+    {
+      "name": "tab_open",
+      "description": "Open a page in a new tab on this computer.",
+      "inputSchema": { "type": "object" },
+      "annotations": { "readOnlyHint": true }
+    }
+  ]
+}

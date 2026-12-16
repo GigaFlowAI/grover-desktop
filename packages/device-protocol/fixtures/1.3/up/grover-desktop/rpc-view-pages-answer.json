@@ -1,0 +1,16 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000002",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "c2",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"pages\":[{\"id\":\"tab-1\",\"title\":\"Example\",\"url\":\"https://example.com/\"}]}"
+        }
+      ]
+    }
+  }
+}

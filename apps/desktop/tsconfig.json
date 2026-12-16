@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "jest"],
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "sourceMap": false,
+    "paths": {
+      "@grover/agent-session": ["../../packages/agent-session/src/index.ts"],
+      "@grover/agent-session/testing": ["../../packages/agent-session/src/testing.ts"],
+      "@grover/device-protocol": ["../../packages/device-protocol/src/index.ts"],
+      "@grover/session-host": ["../../packages/session-host/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "build/**/*.ts"]
+}

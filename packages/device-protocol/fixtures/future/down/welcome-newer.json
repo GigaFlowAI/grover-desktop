@@ -1,0 +1,13 @@
+{
+  "type": "welcome",
+  "protocol": "1.4",
+  "features": ["hello", "welcome", "manifest", "changed", "rpc", "screen"],
+  "capabilities": {
+    "browser.tabs": 2,
+    "texts.read": 1,
+    "texts.send": 1,
+    "texts.watch": 2,
+    "screen.capture": 1
+  },
+  "region": "us"
+}

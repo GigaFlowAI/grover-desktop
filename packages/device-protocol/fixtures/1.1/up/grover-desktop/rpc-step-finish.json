@@ -1,0 +1,16 @@
+{
+  "type": "rpc",
+  "callId": "8c2e4a1f-3b5d-4e6f-9a1b-2c3d4e5f6a7b",
+  "message": {
+    "jsonrpc": "2.0",
+    "method": "notifications/grover/step",
+    "params": {
+      "tab": "t1",
+      "callId": "c2",
+      "tool": "tab_finish",
+      "state": "settled",
+      "summary": "finish done: booked it",
+      "outcome": "done"
+    }
+  }
+}

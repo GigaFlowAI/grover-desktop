@@ -1,0 +1,10 @@
+packages:
+  - apps/desktop
+  - packages/device-protocol
+  - packages/local-imessage
+  - packages/agent-session
+  - packages/session-host
+allowBuilds:
+  "electron": false
+  "esbuild": false
+  "node-pty": true

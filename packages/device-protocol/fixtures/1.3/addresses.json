@@ -1,0 +1,134 @@
+{
+  "_about": "the address rule's cases, shared by the API's refusedAddress and the desktop's mirrored copy. blocked: the Grover hosts a session refuses with their subdomains.",
+  "blocked": ["app.trygrover.ai", "trygrover.ai"],
+  "refused": [
+    {
+      "why": "loopback",
+      "url": "https://127.0.0.1/"
+    },
+    {
+      "why": "localhost",
+      "url": "https://localhost/"
+    },
+    {
+      "why": "a private range",
+      "url": "https://10.0.0.5/admin"
+    },
+    {
+      "why": "another private range",
+      "url": "https://192.168.1.1/"
+    },
+    {
+      "why": "172.16/12",
+      "url": "https://172.20.0.1/"
+    },
+    {
+      "why": "link-local (the cloud metadata address)",
+      "url": "https://169.254.169.254/latest/meta-data"
+    },
+    {
+      "why": "IPv6 loopback",
+      "url": "https://[::1]/"
+    },
+    {
+      "why": "an internal name",
+      "url": "https://db.internal/"
+    },
+    {
+      "why": "Grover's own host",
+      "url": "https://app.trygrover.ai/chat"
+    },
+    {
+      "why": "a Grover subdomain",
+      "url": "https://www.trygrover.ai/"
+    },
+    {
+      "why": "plain http",
+      "url": "http://example.com/"
+    },
+    {
+      "why": "a file address",
+      "url": "file:///etc/passwd"
+    },
+    {
+      "why": "0.0.0.0",
+      "url": "https://0.0.0.0/"
+    },
+    {
+      "why": "short loopback",
+      "url": "https://127.1/"
+    },
+    {
+      "why": "decimal loopback",
+      "url": "https://2130706433/"
+    },
+    {
+      "why": "carrier-grade NAT",
+      "url": "https://100.64.0.1/"
+    },
+    {
+      "why": "mapped IPv6",
+      "url": "https://[::ffff:10.0.0.1]/"
+    },
+    {
+      "why": "unique-local IPv6",
+      "url": "https://[fd00::1]/"
+    },
+    {
+      "why": "mDNS name",
+      "url": "https://printer.local/"
+    },
+    {
+      "why": "a bare name",
+      "url": "https://intranet/"
+    },
+    {
+      "why": "credentials",
+      "url": "https://user:pass@example.com/"
+    },
+    {
+      "why": "not a url",
+      "url": "not a url"
+    },
+    {
+      "why": "javascript",
+      "url": "javascript:alert(1)"
+    }
+  ],
+  "allowed": [
+    {
+      "why": "an outside page",
+      "url": "https://example.com/a?b=c"
+    },
+    {
+      "why": "a calendar",
+      "url": "https://calendar.google.com/"
+    },
+    {
+      "why": "a public address",
+      "url": "https://8.8.8.8/"
+    },
+    {
+      "why": "the empty page",
+      "url": "about:blank"
+    },
+    {
+      "why": "a lookalike of a blocked host",
+      "url": "https://nottrygrover.ai/"
+    }
+  ],
+  "privateAddresses": [
+    "127.0.0.1",
+    "10.1.2.3",
+    "172.31.0.1",
+    "192.168.0.10",
+    "169.254.169.254",
+    "100.64.0.1",
+    "0.0.0.0",
+    "::1",
+    "fd00::1",
+    "fe80::1",
+    "::ffff:192.168.1.1"
+  ],
+  "publicAddresses": ["8.8.8.8", "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"]
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "types": ["jest", "node"],
+    "paths": {
+      "@grover/device-protocol": ["../device-protocol/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

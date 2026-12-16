@@ -1,0 +1,198 @@
+import {
+  BRIDGE_CHANNELS,
+  BRIDGE_EVENTS,
+  BRIDGE_VERSION,
+  CAPABILITIES,
+  SETUP_AREAS,
+  type BridgeChannel,
+  type BridgeError,
+  type BrowserApi,
+  type CanvasApi,
+  type GroverDesktop,
+  type Platform,
+  type ProfileApi,
+  type SessionApi,
+  type SetupApi,
+  type SetupArea,
+} from '../contracts/bridge'
+import { callChannel, isIpcError, parseEvent, type ChannelName } from '../contracts/ipc'
+
+// `window.groverDesktop`, built from two
+// functions the preload hands in (`ipcRenderer.invoke` and a subscriber), so it runs in a plain
+// Node spec. Arguments are parsed before they leave, answers and pushed events before the page
+// sees them; a failed call rejects with the `BridgeError` object itself.
+
+export interface PreloadIo {
+  invoke: (channel: ChannelName, raw: unknown) => Promise<unknown>
+  /** Listens to a channel the main process pushes on; the callback gets the payload only. */
+  subscribe: (channel: ChannelName, fn: (payload: unknown) => void) => () => void
+}
+
+export interface ShellFacts {
+  readonly shell: string
+  readonly platform: Platform
+  /** the setup areas the main process's providers bring (`texts` only on macOS). */
+  readonly setupAreas?: readonly SetupArea[]
+}
+
+export function buildApi(io: PreloadIo, facts: ShellFacts): GroverDesktop {
+  const call = async <A, R>(def: BridgeChannel<A, R>, args: A): Promise<R> => {
+    const out = await callChannel(io.invoke, def.channel, def.schema, args)
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    if (isIpcError(out)) throw out satisfies BridgeError
+    return out
+  }
+  return {
+    bridge: { version: BRIDGE_VERSION, shell: facts.shell, platform: facts.platform },
+    capabilities: CAPABILITIES,
+    supports: (c) => CAPABILITIES.includes(c),
+    tabs: {
+      list: () => call(BRIDGE_CHANNELS.tabsList, undefined),
+      show: async (id, rect) => void (await call(BRIDGE_CHANNELS.tabsShow, { id, rect })),
+      hide: async (id) => void (await call(BRIDGE_CHANNELS.tabsHide, { id })),
+      onChange: (fn) =>
+        io.subscribe(BRIDGE_EVENTS.tabsChanged.channel, (raw) => {
+          const tabs = parseEvent(BRIDGE_EVENTS.tabsChanged.payload, raw)
+          if (tabs) fn(tabs)
+        }),
+      onInput: (fn) =>
+        io.subscribe(BRIDGE_EVENTS.tabsInput.channel, (raw) => {
+          const id = parseEvent(BRIDGE_EVENTS.tabsInput.payload, raw)
+          if (id) fn(id)
+        }),
+    },
+    device: { status: () => call(BRIDGE_CHANNELS.deviceStatus, undefined) },
+    setup: setupApi(call, facts.setupAreas ?? []),
+    profile: profileApi(call),
+    canvas: canvasApi(call, io.subscribe),
+    session: sessionApi(call, io.subscribe),
+    browser: browserApi(call, io.subscribe),
+  }
+}
+
+/**
+ * `session@1`. A start's refusal resolves `{ ok: false, why }`; `onData` hears
+ * only well-formed frames (the byte stream: bytes stay bytes).
+ */
+export function sessionApi(call: Call, subscribe: PreloadIo['subscribe']): SessionApi {
+  const C = BRIDGE_CHANNELS
+  return {
+    start: (o) => call(C.sessionStart, o),
+    attach: (sessionId) => call(C.sessionAttach, { sessionId }),
+    input: async (sessionId, attachmentId, bytes) =>
+      void (await call(C.sessionInput, { sessionId, attachmentId, bytes })),
+    resize: async (sessionId, attachmentId, size) =>
+      void (await call(C.sessionResize, { sessionId, attachmentId, ...size })),
+    share: (sessionId) => call(C.sessionShare, { sessionId }),
+    pause: (sessionId) => call(C.sessionPause, { sessionId }),
+    stop: async (sessionId) => void (await call(C.sessionStop, { sessionId })),
+    nudges: (sessionId, on) => call(C.sessionNudges, { sessionId, on }),
+    // 1.8.0: the reason goes as given (main reads only `unauthorized`), never dropped or refused here.
+    account: async (account, reason) =>
+      void (await call(C.sessionAccount, reason === undefined ? { account } : { account, reason })),
+    listAdapters: () => call(C.sessionListAdapters, undefined),
+    nudge: async (sessionId, change) =>
+      void (await call(C.sessionNudge, {
+        sessionId,
+        messages: change.messages,
+        clicks: change.clicks,
+      })),
+    replay: (sessionId) => call(C.sessionReplay, { sessionId }),
+    onData: (fn) =>
+      subscribe(BRIDGE_EVENTS.sessionData.channel, (raw) => {
+        const data = parseEvent(BRIDGE_EVENTS.sessionData.payload, raw)
+        if (data) fn(data)
+      }),
+  }
+}
+
+/**
+ * `browser@1`. A refused call rejects with the `BridgeError` (`invalid` for an address that
+ * is not http(s), `busy` at the cap); `onChange` hears only a well-formed `{ threadId, tabs }`.
+ */
+export function browserApi(call: Call, subscribe: PreloadIo['subscribe']): BrowserApi {
+  const C = BRIDGE_CHANNELS
+  return {
+    list: (threadId) => call(C.browserList, { threadId }),
+    open: (o) => call(C.browserOpen, o),
+    navigate: async (id, url) => void (await call(C.browserNavigate, { id, url })),
+    back: async (id) => void (await call(C.browserBack, { id })),
+    forward: async (id) => void (await call(C.browserForward, { id })),
+    reload: async (id) => void (await call(C.browserReload, { id })),
+    stop: async (id) => void (await call(C.browserStop, { id })),
+    show: async (id, rect) => void (await call(C.browserShow, { id, rect })),
+    hide: async (id) => void (await call(C.browserHide, { id })),
+    close: async (id) => void (await call(C.browserClose, { id })),
+    onChange: (fn) =>
+      subscribe(BRIDGE_EVENTS.browserChanged.channel, (raw) => {
+        const e = parseEvent(BRIDGE_EVENTS.browserChanged.payload, raw)
+        if (e) fn(e)
+      }),
+  }
+}
+
+/** `canvas@1`; `onSend` hears only a well-formed `{ threadId, words }`. */
+export function canvasApi(call: Call, subscribe: PreloadIo['subscribe']): CanvasApi {
+  const C = BRIDGE_CHANNELS
+  return {
+    open: async (o) => void (await call(C.canvasOpen, o)),
+    show: async (rect) => void (await call(C.canvasShow, { rect })),
+    hide: async () => void (await call(C.canvasHide, undefined)),
+    close: async () => void (await call(C.canvasClose, undefined)),
+    onSend: (fn) =>
+      subscribe(BRIDGE_EVENTS.canvasSent.channel, (raw) => {
+        const sent = parseEvent(BRIDGE_EVENTS.canvasSent.payload, raw)
+        if (sent) fn(sent)
+      }),
+  }
+}
+
+/** `profile@1`; host names in, host names out. */
+export function profileApi(call: Call): ProfileApi {
+  return {
+    list: () => call(BRIDGE_CHANNELS.profileList, undefined),
+    clear: async (site) =>
+      void (await call(BRIDGE_CHANNELS.profileClear, site === undefined ? {} : { site })),
+  }
+}
+
+export type Call = <A, R>(def: BridgeChannel<A, R>, args: A) => Promise<R>
+
+/**
+ * `setup`. `openSettings`, `startDrag` and `texts` are there only when a provider
+ * brought texts, so a page on Windows or Linux finds them absent and never sees a platform name.
+ */
+export function setupApi(call: Call, areas: readonly SetupArea[]): SetupApi {
+  const C = BRIDGE_CHANNELS
+  const base: SetupApi = {
+    status: () => call(C.setupStatus, undefined),
+    pair: (link) => call(C.setupPair, { link }),
+    signIn: async () => void (await call(C.setupSignIn, undefined)),
+  }
+  if (!areas.includes('texts')) return base
+  return {
+    ...base,
+    openSettings: async (pane) => void (await call(C.setupOpenSettings, { pane })),
+    startDrag: (item) => call(C.setupStartDrag, { item }),
+    texts: {
+      enable: () => call(C.setupTextsEnable, undefined),
+      disable: async () => void (await call(C.setupTextsDisable, undefined)),
+      pause: async (on) => void (await call(C.setupTextsPause, { on })),
+      showExclusions: async () => void (await call(C.setupTextsShowExclusions, undefined)),
+      checkAutomation: async () => void (await call(C.setupTextsCheckAutomation, undefined)),
+    },
+  }
+}
+
+/** the `--grover-setup=` argument the main process passes: the areas it knows, nothing else. */
+export function parseSetupAreas(arg: string | null): SetupArea[] {
+  if (!arg) return []
+  return SETUP_AREAS.filter((a) => arg.split(',').includes(a))
+}
+
+/** the bridge exists only on the app's origin, in its top frame. */
+export const exposesBridge = (o: {
+  locationOrigin: string
+  groverOrigin: string | null
+  isMainFrame: boolean
+}): boolean => o.isMainFrame && o.groverOrigin !== null && o.locationOrigin === o.groverOrigin

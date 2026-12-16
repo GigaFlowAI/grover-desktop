@@ -1,0 +1,17 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000003",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "c3",
+    "method": "tools/call",
+    "params": {
+      "name": "view_navigate",
+      "arguments": {
+        "session": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f",
+        "page": "tab-1",
+        "url": "https://example.org/docs"
+      }
+    }
+  }
+}

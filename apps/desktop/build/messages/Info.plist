@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- the Messages part,
+     Grover.app/Contents/Library/LoginItems/Grover.app. Its name is Grover (one name); only
+     its bundle id differs. No Dock icon or menu (LSUIElement), no URL scheme, the host fixed here
+     at build. build/messages/build.sh writes the version and the Team ID into the built copy, and
+     copies in the app's icon (what Full Disk Access and Login Items show for the part). -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>ai.trygrover.desktop.messages</string>
+  <key>CFBundleName</key><string>Grover</string>
+  <key>CFBundleDisplayName</key><string>Grover</string>
+  <key>CFBundleExecutable</key><string>Grover</string>
+  <key>CFBundleIconFile</key><string>Grover.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>GroverHost</key><string>app.trygrover.ai</string>
+  <key>GroverTeamID</key><string>TEAMID</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Grover uses Messages to send the texts you approve.</string>
+</dict>
+</plist>

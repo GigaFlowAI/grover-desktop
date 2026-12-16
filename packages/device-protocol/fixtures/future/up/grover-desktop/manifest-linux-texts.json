@@ -1,0 +1,19 @@
+{
+  "type": "manifest",
+  "manifest": {
+    "v": 1,
+    "platform": "linux",
+    "osVersion": "6.8.0-45-generic",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "browser.tabs": { "version": 1, "on": true, "paused": false, "permissions": {} },
+      "texts.read": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" },
+        "via": "imessage"
+      }
+    }
+  }
+}

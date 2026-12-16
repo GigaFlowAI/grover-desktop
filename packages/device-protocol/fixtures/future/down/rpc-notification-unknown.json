@@ -1,0 +1,10 @@
+{
+  "type": "rpc",
+  "callId": "5f1d7c1e-8a3b-4c2d-9e4f-1a2b3c4d5e6f",
+  "priority": "low",
+  "message": {
+    "jsonrpc": "2.0",
+    "method": "notifications/grover/screen",
+    "params": { "fps": 1 }
+  }
+}

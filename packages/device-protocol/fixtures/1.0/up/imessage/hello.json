@@ -1,0 +1,38 @@
+{
+  "type": "hello",
+  "protocol": "1.0",
+  "manifest": {
+    "v": 1,
+    "platform": "macos",
+    "osVersion": "15.2",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "texts.read": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" }
+      },
+      "texts.send": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "automation_messages": "granted" }
+      },
+      "texts.watch": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "list_conversations",
+      "description": "List recent conversations.",
+      "inputSchema": { "type": "object" },
+      "annotations": { "readOnlyHint": true }
+    }
+  ]
+}

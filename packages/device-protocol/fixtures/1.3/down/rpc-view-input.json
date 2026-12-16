@@ -1,0 +1,25 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000006",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "c6",
+    "method": "tools/call",
+    "params": {
+      "name": "view_input",
+      "arguments": {
+        "session": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f",
+        "page": "tab-1",
+        "input": {
+          "kind": "pointer",
+          "action": "down",
+          "x": 0.5,
+          "y": 0.25,
+          "button": "left",
+          "deltaX": 0,
+          "deltaY": 0
+        }
+      }
+    }
+  }
+}

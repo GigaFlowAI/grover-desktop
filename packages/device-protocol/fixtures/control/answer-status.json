@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "id": 1,
+  "ok": true,
+  "status": {
+    "version": "1.4.0",
+    "protocol": "1.2",
+    "state": "connected",
+    "paused": false,
+    "permissions": { "full_disk_access": "granted", "automation_messages": "unknown" }
+  }
+}

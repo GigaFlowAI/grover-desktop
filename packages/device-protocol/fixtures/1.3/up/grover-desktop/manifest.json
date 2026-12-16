@@ -1,0 +1,23 @@
+{
+  "type": "manifest",
+  "manifest": {
+    "v": 1,
+    "platform": "macos",
+    "osVersion": "15.2",
+    "appVersion": "0.1.0",
+    "capabilities": {
+      "browser.tabs": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": {}
+      },
+      "browser.view": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": {}
+      }
+    }
+  }
+}

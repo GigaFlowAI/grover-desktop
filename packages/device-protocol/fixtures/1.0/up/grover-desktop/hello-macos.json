@@ -1,0 +1,42 @@
+{
+  "type": "hello",
+  "protocol": "1.0",
+  "manifest": {
+    "v": 1,
+    "platform": "macos",
+    "osVersion": "15.2",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "browser.tabs": { "version": 1, "on": true, "paused": false, "permissions": {} },
+      "texts.read": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" },
+        "via": "imessage"
+      },
+      "texts.send": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "automation_messages": "missing" },
+        "via": "imessage"
+      },
+      "texts.watch": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" },
+        "via": "imessage"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "tab_open",
+      "description": "Open a page in a new tab on this computer.",
+      "inputSchema": { "type": "object" },
+      "annotations": { "readOnlyHint": true }
+    }
+  ]
+}

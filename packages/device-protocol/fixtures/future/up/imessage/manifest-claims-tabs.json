@@ -1,0 +1,18 @@
+{
+  "type": "manifest",
+  "manifest": {
+    "v": 1,
+    "platform": "macos",
+    "osVersion": "15.2",
+    "appVersion": "1.4.0",
+    "capabilities": {
+      "browser.tabs": { "version": 1, "on": true, "paused": false, "permissions": {} },
+      "texts.read": {
+        "version": 1,
+        "on": true,
+        "paused": false,
+        "permissions": { "full_disk_access": "granted" }
+      }
+    }
+  }
+}
