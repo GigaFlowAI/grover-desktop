@@ -69,14 +69,21 @@ export function registerBridge(
   const stopBrowser = bridge.onBrowserChange((e) => {
     if (!main.isDestroyed() && isGroverPage()) main.send(BRIDGE_EVENTS.browserChanged.channel, e)
   })
-  // the session byte stream, over IPC to the main view only, while it shows a Grover
-  // page (the attachments are this page's: navigation drops them).
-  const stopSessions = bridge.onSessionData((data) => {
-    if (!main.isDestroyed() && isGroverPage()) main.send(BRIDGE_EVENTS.sessionData.channel, data)
-  })
-  // a committed main-frame navigation (a reload too) or a crash drops the page's
-  // attachments; the sessions run on. A navigation that never commits leaves the page as it was.
-  const dropPage = (): void => bridge.dropSessionPage()
+  // pty@1: an attached PTY's bytes, and the bound account's exits and signals, over IPC to the main
+  // view only, while it shows a Grover page.
+  const toPage =
+    (channel: string) =>
+    (payload: unknown): void => {
+      if (!main.isDestroyed() && isGroverPage()) main.send(channel, payload)
+    }
+  const stopPtys = [
+    bridge.onPtyData(toPage(BRIDGE_EVENTS.ptyData.channel)),
+    bridge.onPtyExit(toPage(BRIDGE_EVENTS.ptyExit.channel)),
+    bridge.onPtySignal(toPage(BRIDGE_EVENTS.ptySignal.channel)),
+  ]
+  // A committed main-frame navigation (a reload too) or a crash drops the page's attachments; the
+  // PTYs run on. A navigation that never commits leaves the page as it was.
+  const dropPage = (): void => bridge.dropPage()
   main.on('did-navigate', dropPage)
   main.on('render-process-gone', dropPage)
   return () => {
@@ -84,12 +91,12 @@ export function registerBridge(
     stopInput()
     stopCanvas()
     stopBrowser()
-    stopSessions()
+    for (const stop of stopPtys) stop()
     if (!main.isDestroyed()) {
       main.off('did-navigate', dropPage)
       main.off('render-process-gone', dropPage)
     }
-    bridge.dropSessionPage()
+    bridge.dropPage()
     for (const channel of Object.keys(bridge.handlers)) ipcMain.removeHandler(channel)
   }
 }

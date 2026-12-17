@@ -16,9 +16,15 @@
 //   GROVER_NOTARY_KEY      path to the App Store Connect API key (.p8) notarytool signs in with
 //   GROVER_NOTARY_KEY_ID   its Key ID
 //   GROVER_NOTARY_ISSUER   its Issuer ID
+//   GROVER_UPDATE_FEED     optional: the https address of the update
+//                          feed; written with the team into Contents/Resources/update.json before
+//                          anything is signed, so only a Developer ID build can update itself
 //
 //   <out>/Grover-mac.zip          the signed, notarized, stapled app
 //   <out>/Grover-mac.zip.sha256   its SHA-256, as `shasum -a 256 -c` and install.sh read it
+//   <out>/Grover-mac.dmg the same app and a link to /Applications, the
+//                                 disk image signed, notarized and stapled too
+//   <out>/Grover-mac.dmg.sha256   its SHA-256
 //
 // Inside out: every Mach-O file on its own, deepest first, then every bundle (helpers,
 // frameworks, the texts part), then the app; each with the hardened runtime and a secure
@@ -35,12 +41,18 @@ const os = require('node:os')
 const path = require('node:path')
 const { FLAVOURS } = require('../build/flavour.cjs')
 const { ZIP, checksumLine, isMachO } = require('./release-app.cjs')
+const { FILES } = require('./update-feed.cjs')
 
 const DESKTOP = path.join(__dirname, '..')
 const BUILD = path.join(DESKTOP, 'build')
 const RELEASE = FLAVOURS.release
 const APP = `${RELEASE.productName}.app`
 const PART_DIR = 'Contents/Library/LoginItems/Grover.app'
+/** the disk image a person downloads, and what it holds besides the app. */
+const DMG = FILES.dmg
+const DMG_VOLUME = RELEASE.productName
+/** the update settings the sign job seals into the app (src/main/updates reads them). */
+const UPDATE_JSON = 'Contents/Resources/update.json'
 const USAGE =
   'Usage: node scripts/sign-release.cjs --zip <Grover-mac.zip> --out <dir> [--no-notarize]'
 
@@ -89,6 +101,10 @@ function signingConfig(env, notarize) {
   if (missing.length) return { problem: `missing ${missing.join(', ')}` }
   const team = val('GROVER_TEAM_ID')
   if (!TEAM.test(team)) return { problem: `GROVER_TEAM_ID is not a 10-character Apple Team ID` }
+  // optional; a feed that isn't https never goes into an app.
+  const feed = val('GROVER_UPDATE_FEED') || null
+  if (feed && !/^https:\/\/[^\s"]+$/.test(feed))
+    return { problem: 'GROVER_UPDATE_FEED must be an https address' }
   // null: looked up in the keychain by team (developerIdHash). A name must be Apple's Developer ID
   // for this team; a hash is checked against the signed app (the team on both bundles).
   const identity = val('GROVER_SIGN_IDENTITY') || null
@@ -100,6 +116,7 @@ function signingConfig(env, notarize) {
     identity,
     team,
     keychain: val('GROVER_KEYCHAIN') || null,
+    feed,
     notary: notarize
       ? {
           key: val('GROVER_NOTARY_KEY'),
@@ -219,6 +236,49 @@ function notaryOutcome(stdout) {
   return { id, accepted: status === 'Accepted', status }
 }
 
+/**
+ * `update.json`, sealed into the app by its signature: the feed and the team the
+ * app was signed by. The app updates only when its own signature carries this team.
+ */
+const updateJson = (feed, team) => `${JSON.stringify({ feed, team }, null, 2)}\n`
+
+/**
+ * the disk image: a folder holding the app and a link to /Applications (drag to
+ * install), compressed read-only. Made from the signed, stapled app.
+ */
+const dmgCreateArgs = (folder, dmg) => [
+  'create',
+  '-volname',
+  DMG_VOLUME,
+  '-srcfolder',
+  folder,
+  '-fs',
+  'HFS+',
+  '-format',
+  'UDZO',
+  '-ov',
+  dmg,
+]
+
+/** the disk image signed by the same identity (a secure timestamp; no runtime: not code). */
+function dmgSignArgs(dmg, cfg) {
+  const args = ['--force', '--timestamp']
+  if (cfg.keychain) args.push('--keychain', cfg.keychain)
+  args.push('--sign', cfg.identity, dmg)
+  return args
+}
+
+/** Gatekeeper's question for a downloaded disk image (open, not exec). */
+const gatekeeperDmgArgs = (dmg) => [
+  '-a',
+  '-t',
+  'open',
+  '--context',
+  'context:primary-signature',
+  '-vv',
+  dmg,
+]
+
 /** Gatekeeper's verdict (`spctl -a -vv`, on stderr) says it is notarized Developer ID. */
 const gatekeeperNotarized = (out) =>
   /: accepted\b/.test(out) && /^source=Notarized Developer ID$/m.test(out)
@@ -268,6 +328,30 @@ const plistValue = (file, key) => {
   }
 }
 
+/** submit a zip or a disk image to Apple and wait; throws with Apple's log unless accepted. */
+function notarize(file, notary) {
+  console.log(`sign-release: notarizing ${path.basename(file)} (notarytool, waits for Apple)…`)
+  let answer
+  try {
+    answer = run('xcrun', notaryArgs(file, notary))
+  } catch (e) {
+    answer = e.stdout ?? ''
+  }
+  const outcome = notaryOutcome(answer)
+  if (!outcome.accepted) {
+    if (outcome.id) {
+      const log = ['notarytool', 'log', outcome.id, '--key', notary.key, '--key-id', notary.keyId]
+      try {
+        console.error(run('xcrun', [...log, '--issuer', notary.issuer]))
+      } catch {
+        // the log is a help, not the verdict
+      }
+    }
+    throw new Error(`notarization: ${outcome.status}${outcome.id ? ` (${outcome.id})` : ''}`)
+  }
+  console.log(`sign-release: notarized (${outcome.id})`)
+}
+
 function sign(args, cfg) {
   if (process.platform !== 'darwin') throw new Error('signing runs only on a Mac')
   if (!cfg.identity) {
@@ -296,6 +380,8 @@ function sign(args, cfg) {
     run('plutil', ['-replace', 'GroverTeamID', '-string', cfg.team, partInfo])
     if (plistValue(partInfo, 'GroverCertHash') !== null)
       run('plutil', ['-remove', 'GroverCertHash', partInfo])
+    // the update feed and the team, sealed by the app's signature below.
+    if (cfg.feed) fs.writeFileSync(path.join(app, UPDATE_JSON), updateJson(cfg.feed, cfg.team))
     run('xattr', ['-cr', app])
 
     // 3. Inside out.
@@ -323,27 +409,7 @@ function sign(args, cfg) {
     if (cfg.notary) {
       const upload = path.join(work, 'notarize.zip')
       run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, upload])
-      console.log('sign-release: notarizing (notarytool, waits for Apple)…')
-      let answer
-      try {
-        answer = run('xcrun', notaryArgs(upload, cfg.notary))
-      } catch (e) {
-        answer = e.stdout ?? ''
-      }
-      const outcome = notaryOutcome(answer)
-      if (!outcome.accepted) {
-        if (outcome.id) {
-          const n = cfg.notary
-          const log = ['notarytool', 'log', outcome.id, '--key', n.key, '--key-id', n.keyId]
-          try {
-            console.error(run('xcrun', [...log, '--issuer', n.issuer]))
-          } catch {
-            // the log is a help, not the verdict
-          }
-        }
-        throw new Error(`notarization: ${outcome.status}${outcome.id ? ` (${outcome.id})` : ''}`)
-      }
-      console.log(`sign-release: notarized (${outcome.id})`)
+      notarize(upload, cfg.notary)
       fs.rmSync(upload, { force: true })
       run('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
       run('xcrun', ['stapler', 'validate', app], { stdio: 'inherit' })
@@ -361,6 +427,36 @@ function sign(args, cfg) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex')
     fs.writeFileSync(`${zip}.sha256`, checksumLine(sha, ZIP))
     console.log(`sign-release: ${zip}\nsign-release: sha256 ${sha}`)
+
+    // 7. the disk image, from the same stapled app, signed, notarized and stapled itself.
+    const folder = path.join(work, 'dmg')
+    fs.mkdirSync(folder)
+    run('ditto', [app, path.join(folder, APP)])
+    fs.symlinkSync('/Applications', path.join(folder, 'Applications'))
+    const dmg = path.join(args.out, DMG)
+    fs.rmSync(dmg, { force: true })
+    // hdiutil sometimes answers "Resource busy" on a fresh runner: once more after a pause.
+    try {
+      run('hdiutil', dmgCreateArgs(folder, dmg), { stdio: 'inherit' })
+    } catch {
+      execFileSync('sleep', ['10'])
+      run('hdiutil', dmgCreateArgs(folder, dmg), { stdio: 'inherit' })
+    }
+    run('codesign', dmgSignArgs(dmg, cfg))
+    const dmgTeam = teamIn(both('codesign', ['-dv', '--verbose=2', dmg]))
+    if (dmgTeam !== cfg.team)
+      throw new Error(`${DMG} is signed by team ${dmgTeam}, not ${cfg.team}`)
+    if (cfg.notary) {
+      notarize(dmg, cfg.notary)
+      run('xcrun', ['stapler', 'staple', dmg], { stdio: 'inherit' })
+      run('xcrun', ['stapler', 'validate', dmg], { stdio: 'inherit' })
+      const verdict = both('spctl', gatekeeperDmgArgs(dmg))
+      if (!gatekeeperNotarized(verdict))
+        throw new Error(`Gatekeeper does not see a notarized Developer ID disk image:\n${verdict}`)
+    }
+    const dmgSha = crypto.createHash('sha256').update(fs.readFileSync(dmg)).digest('hex')
+    fs.writeFileSync(`${dmg}.sha256`, checksumLine(dmgSha, DMG))
+    console.log(`sign-release: ${dmg}\nsign-release: sha256 ${dmgSha}`)
   } finally {
     fs.rmSync(work, { recursive: true, force: true })
   }
@@ -370,6 +466,12 @@ module.exports = {
   USAGE,
   PART_DIR,
   ENTITLEMENTS,
+  DMG,
+  UPDATE_JSON,
+  updateJson,
+  dmgCreateArgs,
+  dmgSignArgs,
+  gatekeeperDmgArgs,
   parseArgs,
   signingConfig,
   developerIdHash,

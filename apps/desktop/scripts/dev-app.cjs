@@ -28,8 +28,6 @@ const { buildOrigin, flavourNamed, PLATFORM_ORIGIN } = require('../build/flavour
 const DESKTOP = path.join(__dirname, '..')
 const REPO = path.join(DESKTOP, '..', '..')
 const MESSAGES_PART = path.join(DESKTOP, 'build', 'messages-part.cjs')
-const DOWNLOAD_PLACEHOLDER = 'https://example.com/grover-desktop-dev'
-const DEFAULT_APP_ORIGIN = 'http://localhost:3000'
 
 // ── Pure parts (build/dev-app.rules.spec.ts) ──
 
@@ -249,37 +247,6 @@ function parseEnv(text) {
   return out
 }
 
-/**
- * The .env lines local dev needs for this build: the web and
- * API serve the build's host as the Grover platform, and the download address turns pairing on.
- * `under` is what `task` reads below .env (~/.config/grover-dev/.env, the old ~/.config/grover/.env, then the committed defaults in
- * .env.example): for the default origin the defaults already hold every line. Each
- * line says whether it is already set. Pure: nothing is written here.
- */
-function envPlan(text, origin, under = {}) {
-  const env = { ...under, ...parseEnv(text) }
-  const appOrigin = env.APP_ORIGIN || DEFAULT_APP_ORIGIN
-  const host = new URL(origin).hostname
-  const list = (v) =>
-    (v ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  const origins = [...new Set([...list(env.APP_ORIGINS), appOrigin, origin])]
-  const want = [['APP_ORIGINS', origins.join(',')]]
-  // APP_ORIGIN always counts as one of APP_ORIGINS: the build's origin need only be in one.
-  const served = new Set([...list(env.APP_ORIGINS), appOrigin])
-  // The build's host is the Grover platform only when it isn't the web app's own host (APP_ORIGIN).
-  if (host !== new URL(appOrigin).hostname)
-    want.push(['GROVER_PLATFORM_HOST', host], ['PROPERTY_ORIGIN', appOrigin])
-  want.push(['LOCAL_DESKTOP_DOWNLOAD_URL', env.LOCAL_DESKTOP_DOWNLOAD_URL || DOWNLOAD_PLACEHOLDER])
-  return want.map(([key, value]) => ({
-    key,
-    value,
-    ok: key === 'APP_ORIGINS' ? served.has(origin) : env[key] === value,
-  }))
-}
-
 /** The .env text with the plan's missing lines set: an existing line is replaced, a new one added. */
 function applyEnv(text, plan) {
   let lines = text.split('\n')
@@ -321,7 +288,7 @@ function nextSteps(a) {
   if (flavour.name === 'release') {
     out.push(
       `This build talks to the Grover platform (${PLATFORM_ORIGIN}). You can sign in, use Grover and`,
-      'connect this Mac (pairing no longer waits on LOCAL_DESKTOP_DOWNLOAD_URL), but it has no texts:',
+      'connect this Mac (pairing no longer waits on a local download address), but it has no texts:',
       'for texts on the platform, use the command-line install (the public grover-desktop README).',
       'Local dev with texts: run this command again without --platform.',
       '',
@@ -331,19 +298,22 @@ function nextSteps(a) {
     )
     return out.join('\n')
   }
+  // No plan (no local stack's env module beside this script): no .env line at all.
   const missing = env ? env.filter((l) => !l.ok) : []
-  if (envWritten) {
-    out.push('.env: these lines were written (your old file is .env.before-dev-app):')
-    for (const l of missing) out.push(`  ${l.key}=${l.value}`)
-  } else if (missing.length) {
-    out.push('.env: set these lines (replace any line of the same name; nothing was changed;')
-    out.push('      or run again with --write-env to write them, keeping a backup):')
-    for (const l of missing) out.push(`  ${l.key}=${l.value}`)
-  } else
-    out.push(
-      '.env: nothing to set: the local defaults (.env.example) and your .env cover this build.',
-    )
-  out.push('')
+  if (env) {
+    if (envWritten) {
+      out.push('.env: these lines were written (your old file is .env.before-dev-app):')
+      for (const l of missing) out.push(`  ${l.key}=${l.value}`)
+    } else if (missing.length) {
+      out.push('.env: set these lines (replace any line of the same name; nothing was changed;')
+      out.push('      or run again with --write-env to write them, keeping a backup):')
+      for (const l of missing) out.push(`  ${l.key}=${l.value}`)
+    } else
+      out.push(
+        '.env: nothing to set: the local defaults (.env.example) and your .env cover this build.',
+      )
+    out.push('')
+  }
   out.push(
     'Next:',
     `  1. Start local dev: task dev:up${missing.length ? ' (restart it after changing .env)' : ''}.`,
@@ -433,7 +403,7 @@ function runningApp(app) {
 const PTY_ARCHS = Object.freeze(['arm64', 'x64'])
 
 /**
- * the node-pty files a session's host process loads, from this checkout's
+ * the node-pty files each PTY's process loads, from this checkout's
  * install: its package.json, its JavaScript and both darwin prebuilds (Node-API, so they load in
  * Electron; the same in each architecture's app, so the universal merge copies them as they are).
  * `spawn-helper` gets its exec bit (the prebuilds ship without it). Signed inside out with the rest.
@@ -497,7 +467,7 @@ async function assembleApp({ flavour, origin, version, electron, app, stage }) {
   fs.copyFileSync(path.join(DESKTOP, 'build', flavour.icon), path.join(resources, APP_ICON))
   const own = path.join(resources, 'app')
   fs.mkdirSync(path.join(own, 'dist'), { recursive: true })
-  for (const f of ['main.js', 'preload.js', 'canvas-preload.js', 'session-host.js'])
+  for (const f of ['main.js', 'preload.js', 'canvas-preload.js', 'pty-host.js'])
     fs.copyFileSync(path.join(stage, f), path.join(own, 'dist', f))
   // node-pty beside the bundle, which requires it at run time.
   copyNodePty(path.join(own, 'node_modules', 'node-pty'))
@@ -569,31 +539,14 @@ async function build(args) {
     where = installed
   }
 
-  // 7. The .env lines, printed (and written only when asked).
-  let env = null
-  let envWritten = false
-  if (flavour.name === 'dev') {
-    const file = path.join(REPO, '.env')
-    const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined)
-    const text = read(file) ?? ''
-    // What task reads below .env: ~/.config/grover-dev/.env, the
-    // old ~/.config/grover/.env, then the committed defaults; the first file that sets a key wins.
-    // Read here with parseEnv, not the env registry's reader: this file is exported on its own.
-    const under = Object.assign(
-      {},
-      ...[
-        path.join(REPO, '.env.example'),
-        path.join(os.homedir(), '.config', 'grover', '.env'),
-        path.join(os.homedir(), '.config', 'grover-dev', '.env'),
-      ].map((f) => parseEnv(read(f) ?? '')),
-    )
-    env = envPlan(text, origin, under)
-    if (args.writeEnv && env.some((l) => !l.ok)) {
-      if (fs.existsSync(file)) fs.copyFileSync(file, path.join(REPO, '.env.before-dev-app'))
-      fs.writeFileSync(file, applyEnv(text, env))
-      envWritten = true
-    }
-  }
+  // 7. The .env lines the local stack needs, printed (and written only when asked). They come from
+  // the local stack's own module (`dev-env.cjs`, beside this file where that stack lives); without
+  // it there is no line to set.
+  const localEnv = path.join(__dirname, 'dev-env.cjs')
+  const { env, envWritten } =
+    flavour.name === 'dev' && fs.existsSync(localEnv)
+      ? require(localEnv).localEnvLines({ repo: REPO, origin, write: args.writeEnv })
+      : { env: null, envWritten: false }
   console.log(
     `\n${nextSteps({ flavour, origin, app: where, signedWith: identity, signedName: identity === '-' ? undefined : (args.sign ?? flavour.signingIdentity), texts: !!texts, env, envWritten })}`,
   )
@@ -624,10 +577,8 @@ module.exports = {
   setFuses,
   readFuses,
   parseEnv,
-  envPlan,
   applyEnv,
   nextSteps,
-  DOWNLOAD_PLACEHOLDER,
 }
 
 if (require.main === module) {

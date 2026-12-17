@@ -10,14 +10,15 @@ import {
   type FakeBrowserFiles,
   type FakePersonViews,
 } from '../../fakes'
-import { createSessionBridge } from '../session-host/session-bridge'
+import { unsupportedPtyBridge } from '../pty/pty-unsupported'
+import { createAppAccount } from '../shell/app-account'
 import { BROWSER_PARTITION } from '../tabs/partitions'
 import { accountKeyOf, followPageAccount } from './account-tabs'
 import { SAVE_WITHIN_MS } from './browser-store'
 import { createPersonTabs, type AccountTabs } from './person-tabs'
 
 // the person's browser tabs belong to the
-// account the page names through `session.account`, never to whoever holds the session cookie
+// account the page names through `app.account`, never to whoever holds the session cookie
 // next. Made-up chats, pages and people only.
 
 const R = { x: 10, y: 10, width: 400, height: 300 }
@@ -222,21 +223,21 @@ describe('only the account’s own tabs reach the page', () => {
   })
 })
 
-describe('one account binding, written only by session.account', () => {
-  it('the tabs follow session.account and the page going, on a computer with or without a session host', async () => {
-    const sessions = createSessionBridge({ host: null, origin: 'https://app.example.com' })
+describe('one account binding, written only by app.account', () => {
+  it('the tabs follow app.account and the page going, on a computer with or without PTYs', async () => {
+    const account = createAppAccount([unsupportedPtyBridge()])
     const views = fakePersonViews()
     const files = fakeBrowserFiles()
     const tabs: AccountTabs = fakeAccountTabs(views, files)
-    followPageAccount(sessions.pageAccount, tabs)
-    expect(sessions.pageAccount.currentAccount()).toEqual(GONE)
-    await sessions.account(DANA) // `unsupported` here, the account still named
+    followPageAccount(account.pageAccount, tabs)
+    expect(account.pageAccount.currentAccount()).toEqual(GONE)
+    await account.set(DANA) // `unsupported` here, the account still named
     await new Promise((r) => setTimeout(r, 0))
-    expect(sessions.pageAccount.currentAccount()).toEqual(as(DANA))
+    expect(account.pageAccount.currentAccount()).toEqual(as(DANA))
     expect('id' in tabs.open({ threadId: CREW, url: 'docs.example.com' })).toBe(true)
-    sessions.dropPage()
+    account.dropPage()
     expect(tabs.list(CREW)).toEqual([])
-    await sessions.account(LEE)
+    await account.set(LEE)
     await new Promise((r) => setTimeout(r, 0))
     expect(views.made[0]?.destroyed).toBe(true)
     expect(savedAccount(files)).toBe(accountKeyOf(LEE))

@@ -7,21 +7,8 @@ import { dirname, join, resolve, sep } from 'node:path'
 // (`@grover/local-imessage` is never a dependency: `build/messages/build.sh` bundles it into the
 // Messages part's `core.js` by path.) The contract folder imports only zod, the protocol
 // and its siblings.
-// LocalHost also uses `@grover/agent-session` (the
-// SessionHost@1 contract, its registries and the kit) and `@grover/session-host` (the host core),
-// and only from `src/main/session-host/`: nothing else of the desktop imports them.
-// `@grover/agent-session/testing` (the kit and the fakes) only from that folder's specs, its
-// testing.ts and its test-entry.ts (the bundled test host).
 const ROOT = join(__dirname, '..')
 const PROTOCOL = '@grover/device-protocol'
-const SESSIONS = ['@grover/agent-session', '@grover/session-host'] as const
-const TESTING = '@grover/agent-session/testing'
-const SESSION_DIR = join('src', 'main', 'session-host') + sep
-const testOnly = (f: string): boolean =>
-  f.endsWith('.spec.ts') || /(^|[\\/])(testing|test-entry)\.ts$/.test(f)
-const sessionImportOk = (i: string, f: string): boolean =>
-  f.startsWith(SESSION_DIR) &&
-  ((SESSIONS as readonly string[]).includes(i) || (i === TESTING && testOnly(f)))
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8')
 const files = (dir: string): string[] =>
   readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
@@ -37,8 +24,8 @@ const importsOf = (src: string): string[] =>
     ...src.matchAll(/\b(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g),
   ].map((m) => m[1] ?? '')
 
-describe('the desktop imports only the protocol and, for sessions, the session packages', () => {
-  it('package.json lists no workspace package but the protocol and the session packages', () => {
+describe('the desktop imports only the protocol package', () => {
+  it('package.json lists no workspace package but the protocol', () => {
     const pkg = JSON.parse(read('package.json')) as Record<
       string,
       Record<string, string> | undefined
@@ -49,7 +36,7 @@ describe('the desktop imports only the protocol and, for sessions, the session p
       'peerDependencies',
       'optionalDependencies',
     ].flatMap((k) => Object.keys(pkg[k] ?? {}))
-    const workspace = [PROTOCOL, ...SESSIONS].sort()
+    const workspace = [PROTOCOL]
     expect(names.filter((n) => /^@(grover|vera)\//.test(n)).sort()).toEqual(workspace)
     expect(
       Object.entries(pkg['dependencies'] ?? {})
@@ -59,12 +46,12 @@ describe('the desktop imports only the protocol and, for sessions, the session p
     ).toEqual(workspace)
   })
 
-  it('no file imports another workspace package or app; the session packages only under src/main/session-host', () => {
+  it('no file imports another workspace package or app (neither session package included)', () => {
     const bad = [...files('src'), ...files('test'), ...files('scripts')].flatMap((f) =>
       importsOf(read(f))
         .filter(
           (i) =>
-            (/^@(grover|vera)\//.test(i) && i !== PROTOCOL && !sessionImportOk(i, f)) ||
+            (/^@(grover|vera)\//.test(i) && i !== PROTOCOL) ||
             /(^|\/)(packages|apps|vera)\//.test(i) ||
             (i.startsWith('.') && !resolve(ROOT, dirname(f), i).startsWith(ROOT + sep)),
         )

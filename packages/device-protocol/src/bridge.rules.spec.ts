@@ -168,9 +168,9 @@ describe('telling the two Grover rows apart', () => {
 describe('"Grover" is the only name the setup words give the app', () => {
   const all = JSON.stringify({ STEP_WORDS, SETUP_HINTS, SETUP_DONE_WORDS, DRAG_TILE_LABEL })
   it('no second name for the app or its Messages part', () => {
-    // The retired names are built from parts so the open-source export's leak check passes.
-    const retired = ['help' + 'er', 'Grover' + ' Messages', 'Mac' + ' app', 'Messages part']
-    expect(all).not.toMatch(new RegExp(retired.join('|'), 'i'))
+    // The retired product names themselves are refused in every exported file by the export's
+    // leak check; these are the other second names the words must not use.
+    expect(all).not.toMatch(/helper|Mac app|Messages part/i)
     expect(all).toContain('Grover')
   })
 })

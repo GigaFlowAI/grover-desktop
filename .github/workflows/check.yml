@@ -1,7 +1,7 @@
 # The same local check anyone runs (`pnpm check`: typecheck, tests, the installer's syntax), on a
-# pull request or by hand. Not on every push: the repository is private, so runs use the
-# organization's minutes; each export installs, typechecks and tests the tree before it is pushed,
-# and the release workflow runs `pnpm check` once per tag. Read-only: it needs no secret and writes nothing.
+# pull request or by hand. Not on every push: each export installs, typechecks and tests the tree
+# before it is pushed, and the release workflow runs `pnpm check` once per tag. Read-only: it needs
+# no secret and writes nothing.
 name: check
 on:
   pull_request:

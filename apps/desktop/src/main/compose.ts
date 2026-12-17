@@ -8,8 +8,10 @@ import type { AccountTabs } from './browser/person-tabs'
 import { shellModule } from './shell'
 import { capabilitiesModule } from './capabilities'
 import { deviceModule } from './device'
-import { sessionsModule, type SessionsPort } from './session-host/module'
-import type { SessionAdapterLister } from './session-host/session-bridge'
+import { updatesModule } from './updates/updates'
+import { ptyModule } from './pty/module'
+import type { PtyBridge } from './pty/pty-bridge'
+import type { PlanChannel } from './pty/pty-plan'
 
 // the one place the main process is wired. `MODULES` is the
 // list; each module is one line (tabs, the shell and bridge, the device channel, …) so parallel
@@ -33,10 +35,10 @@ export interface PortMap {
   mainView: MainView
   /** The device channel's state and pairing, for `setup@1`. */
   device: SetupDevice
-  /** Agent sessions: LocalHost, for the shell's `session@1` bridge. */
-  sessions: SessionsPort
-  /** Agent sessions: the registered adapters as this computer sees them, for `listAdapters`. */
-  sessionAdapters: SessionAdapterLister
+  /** `pty@1`: this computer's PTYs, one utilityProcess each, for the shell's bridge. */
+  ptys: PtyBridge
+  /** `pty@1`'s launch: a grant redeemed for its plan over the device socket. */
+  ptyPlans: PlanChannel
 }
 
 /** The app menu's slot for provider items (the texts items live in the app's menu). */
@@ -96,13 +98,15 @@ export const MODULES: readonly DesktopModule[] = [
   //
   browserModule, // a person's own browser tabs, not on TabsPort (provides 'browser')
   //
-  sessionsModule, // agent sessions: LocalHost, one utilityProcess a session (provides 'sessions', 'sessionAdapters')
+  ptyModule, // pty@1: a PTY per launch grant, one utilityProcess each (provides 'ptys')
   //
   shellModule, // the window, the main view, the bridge (provides 'menu', 'mainView')
   //
   capabilitiesModule, // the capability registry (provides 'capabilities')
   //
-  deviceModule, // pairing, the outbound socket, the tab tools, capture
+  deviceModule, // pairing, the outbound socket, the tab tools, capture (provides 'ptyPlans')
+  //
+  updatesModule, // a signed release updates itself (Squirrel.Mac), asking before it restarts
 ]
 
 /** Registers `modules` in order; the result stops them in the opposite order. */

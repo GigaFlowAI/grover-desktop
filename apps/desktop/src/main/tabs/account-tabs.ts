@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import type { TabsPort } from '../../contracts/tabs'
-import type { PageAccount, PageAccountHook } from '../session-host/page-account'
+import type { PageAccount, PageAccountHook } from '../shell/page-account'
 import type { WorkAccountFile } from './account-file'
 import { HOST_PARTITION, partitionFor } from './partitions'
 import { failure } from './tab-failure'
 
 // Grover's work
 // tabs and view sessions keep their sign-ins in `persist:grover-tabs-me`. That profile belongs to
-// the Grover account the page names through `session.account` (read-only here, as the person's
+// the Grover account the page names through `app.account` (read-only here, as the person's
 // browser tabs read it). A different account (A to B, A to signed out, signed out to B), a
 // 401 (the page names nobody), or a saved owner that is not the page's account at start is a
 // boundary: the work tabs in the profile close and the profile is emptied, awaited, before any tab
@@ -28,7 +28,7 @@ export interface ProfileTabs extends TabsPort {
 }
 
 export interface AccountedTabs extends TabsPort {
-  /** The page's account, from `session.account`; a boundary is run before this resolves. */
+  /** The page's account, from `app.account`; a boundary is run before this resolves. */
   account(a: PageAccount): Promise<void>
 }
 

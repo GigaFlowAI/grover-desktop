@@ -8,7 +8,9 @@ import {
   type CanvasSent,
   type DeviceStatus,
   type Platform,
-  type SessionData,
+  type PtyData,
+  type PtyExit,
+  type PtySignal,
   type TabId,
   type TabView,
 } from '../../contracts/bridge'
@@ -25,8 +27,11 @@ import type { PersonTabs } from '../browser/person-tabs'
 import type { CanvasTab } from '../canvas/canvas-tab'
 import { createActivity } from '../device/view/activity'
 import type { ProfileBridge } from '../device/view/profile-bridge'
-import { createSessionBridge, type SessionBridge } from '../session-host/session-bridge'
+import type { PtyBridge } from '../pty/pty-bridge'
+import { unsupportedPtyBridge } from '../pty/pty-unsupported'
 import type { SetupPort, TextsSetup } from '../setup/setup'
+import { accountReason, createAppAccount, type AppAccount } from './app-account'
+import type { PageAccountHook } from './page-account'
 import { createPlacer, type Placed, type Placer, type PlacerDeps } from './placement.rules'
 import { isUpdateRequired } from './update.rules'
 
@@ -48,10 +53,10 @@ export interface BridgeEnv {
   readonly profile: ProfileBridge
   /** `canvas@1`, the one canvas tab. */
   readonly canvas: CanvasTab
-  /** `session@1`; absent, every session call answers `unsupported`. */
-  readonly sessions?: SessionBridge
   /** `browser@1`; absent, every browser call answers `unsupported`. */
   readonly browser?: PersonTabs
+  /** `pty@1`; absent, every PTY call answers `unsupported`. */
+  readonly ptys?: PtyBridge
   readonly log?: IpcLog
   readonly now?: () => number
 }
@@ -96,15 +101,24 @@ export interface Bridge {
   onCanvasSend(fn: (sent: CanvasSent) => void): () => void
   /** a person tab changed; the main view only, never the cloud. */
   onBrowserChange(fn: (e: BrowserChanged) => void): () => void
-  /** the byte stream of the main view's session attachments. */
-  onSessionData(fn: (data: SessionData) => void): () => void
-  /** the main view's page went; its attachments are dropped, its sessions run on. */
-  dropSessionPage(): void
+  /** pty@1: an attached PTY's bytes, and the bound account's PTYs' exits and signals. */
+  onPtyData(fn: (d: PtyData) => void): () => void
+  onPtyExit(fn: (e: PtyExit) => void): () => void
+  onPtySignal(fn: (s: PtySignal) => void): () => void
+  /**
+   * The main view's page went; its PTY attachments are dropped, the PTYs run on, and the account
+   * is unknown until the next page names it.
+   */
+  dropPage(): void
+  /** The page's one account binding (`app.account`), read-only. */
+  readonly pageAccount: PageAccountHook
 }
 
 export function createBridge(env: BridgeEnv): Bridge {
   const placer = createPlacer({ ...env.placement, tabs: env.tabs })
-  const sessions = env.sessions ?? createSessionBridge({ host: null, origin: env.origin })
+  const ptys = env.ptys ?? unsupportedPtyBridge()
+  // One binding: `app.account` sets it; the PTYs follow.
+  const account = createAppAccount([ptys])
   const allow = allowMainFrameOf(env.origin)
   const make = <A, R>(
     def: BridgeChannel<A, R>,
@@ -135,8 +149,8 @@ export function createBridge(env: BridgeEnv): Bridge {
     make(BRIDGE_CHANNELS.profileClear, async ({ site }) => (await env.profile.clear(site), null)),
     ...setupHandlers(env.setup, make),
     ...canvasHandlers(env.canvas, make),
-    ...sessionHandlers(sessions, make),
     ...browserHandlers(env.browser ?? null, make),
+    ...ptyHandlers(ptys, account, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const onInput = (fn: (id: TabId) => void): (() => void) => {
@@ -155,45 +169,35 @@ export function createBridge(env: BridgeEnv): Bridge {
     onInput,
     onCanvasSend: (fn) => env.canvas.onSend(fn),
     onBrowserChange: (fn) => env.browser?.onChange(fn) ?? (() => undefined),
-    onSessionData: (fn) => sessions.onData(fn),
-    dropSessionPage: () => sessions.dropPage(),
+    onPtyData: (fn) => ptys.onData(fn),
+    onPtyExit: (fn) => ptys.onExit(fn),
+    onPtySignal: (fn) => ptys.onSignal(fn),
+    dropPage: () => account.dropPage(),
+    pageAccount: account.pageAccount,
   }
 }
 
 /**
- * the `session@1` handlers, behind the main view's top frame like
- * every bridge call. The session bridge decides (LocalHost over IPC). Shared with `fakeBridgeHost`.
+ * `pty@1` and `app.account`, behind the main view's top frame like every bridge call (`make`
+ * checks the sender, zod both ways). The PTY bridge decides; the app account is the one binding.
+ * Shared with `fakeBridgeHost`.
  */
-export function sessionHandlers(
-  sessions: SessionBridge,
+export function ptyHandlers(
+  ptys: PtyBridge,
+  account: Pick<AppAccount, 'set'>,
   make: Make,
 ): Array<[ChannelName, IpcHandler]> {
   const C = BRIDGE_CHANNELS
   return [
-    make(C.sessionStart, (o) => sessions.start(o)),
-    make(C.sessionAttach, ({ sessionId }) => sessions.attach(sessionId)),
-    make(C.sessionInput, ({ sessionId, attachmentId, bytes }) =>
-      sessions.input(sessionId, attachmentId, bytes),
-    ),
-    make(C.sessionResize, ({ sessionId, attachmentId, cols, rows }) =>
-      sessions.resize(sessionId, attachmentId, { cols, rows }),
-    ),
-    make(C.sessionShare, ({ sessionId }) => sessions.share(sessionId)),
-    make(C.sessionPause, ({ sessionId }) => sessions.pause(sessionId)),
-    make(C.sessionStop, ({ sessionId }) => sessions.stop(sessionId)),
-    // only an exact `unauthorized` keeps sessions; any other reason is a sign-out.
-    make(C.sessionAccount, ({ account, reason }) =>
-      sessions.account(
-        account,
-        reason === undefined || reason === 'unauthorized' ? reason : 'signed_out',
-      ),
-    ),
-    make(C.sessionNudges, ({ sessionId, on }) => sessions.nudges(sessionId, on)),
-    make(C.sessionListAdapters, () => sessions.listAdapters()),
-    make(C.sessionNudge, ({ sessionId, messages, clicks }) =>
-      sessions.nudge(sessionId, { messages, clicks }),
-    ),
-    make(C.sessionReplay, ({ sessionId }) => sessions.replay(sessionId)),
+    make(C.appAccount, ({ account: a, reason }) => account.set(a, accountReason(reason))),
+    make(C.ptyProbe, ({ binary }) => ptys.probe(binary)),
+    make(C.ptySpawn, ({ grant, size }) => ptys.spawn(grant, size)),
+    make(C.ptyAttach, ({ ptyId }) => ptys.attach(ptyId)),
+    make(C.ptyWrite, ({ ptyId, bytes }) => ptys.write(ptyId, bytes)),
+    make(C.ptyResize, ({ ptyId, size }) => ptys.resize(ptyId, size)),
+    make(C.ptyKill, ({ ptyId }) => ptys.kill(ptyId)),
+    make(C.ptyList, () => ptys.list()),
+    make(C.ptyAck, ({ ptyId, bytes }) => ptys.ack(ptyId, bytes)),
   ]
 }
 

@@ -1,4 +1,4 @@
-import type { PageAccount } from '../session-host/page-account'
+import type { PageAccount } from '../shell/page-account'
 import type { BrowserStore, SavedTabs } from './browser-store'
 import type {
   BrowserChanged,
@@ -116,6 +116,6 @@ export interface PersonTabsCore extends PersonTabs {
 
 /** what the shell holds: the tabs, answered only for the account they belong to. */
 export interface AccountTabs extends PersonTabs {
-  /** The page's account changed (`session.account`, or the page went); a boundary wipes. */
+  /** The page's account changed (`app.account`, or the page went); a boundary wipes. */
   account(a: PageAccount): Promise<void>
 }

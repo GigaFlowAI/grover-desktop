@@ -62,6 +62,8 @@ export function createDeviceModule(
         name: deviceName,
         pair: (link) => device.pair(link),
       })
+      // pty@1's launch: the PTY module redeems a grant's plan over this socket.
+      deps.ports.provide('ptyPlans', device.planChannel())
       const wake = (): void => device.retryNow()
       powerMonitor.on('resume', wake)
       // The module stops only as the app quits (`boot.ts`): say so, so the API fails this

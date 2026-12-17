@@ -132,8 +132,8 @@ describe('app@1, tabs@1 and device@1', () => {
       'setup@1',
       'profile@1',
       'canvas@1',
-      'session@1',
       'browser@1',
+      'pty@1',
     ])
   })
 
@@ -150,8 +150,8 @@ describe('app@1, tabs@1 and device@1', () => {
         'setup@1',
         'profile@1',
         'canvas@1',
-        'session@1',
         'browser@1',
+        'pty@1',
       ],
     })
   })

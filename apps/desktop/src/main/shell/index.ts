@@ -14,7 +14,6 @@ import { createCanvasTab } from '../canvas/canvas-tab'
 import { electronProfileJar } from '../device/view/electron-cookies'
 import { createProfileBridge, type ProfileBridge } from '../device/view/profile-bridge'
 import { createBridge } from './bridge-handlers'
-import { shellSessionBridge } from './session-bridge-port'
 import { asGroverLink, BUILD } from './build-flavour'
 import { pairFromClipboard } from './dev-pair'
 import { registerBridge } from './bridge'
@@ -147,7 +146,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       // window, over the area the page reserves, scaled as the canvas is.
       bindBrowserWindow(window, { viewport, zoom, offset })
       const browser = maybe(deps, 'browser')
-      const sessions = shellSessionBridge(deps)
+      const ptys = maybe(deps, 'ptys')
       const bridge = createBridge({
         origin: deps.origin,
         tabs,
@@ -157,7 +156,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         setup,
         profile: opts.profile ?? createProfileBridge(electronProfileJar),
         canvas,
-        sessions,
+        ...(ptys ? { ptys } : {}),
         ...(browser ? { browser } : {}),
         log: (event, channel) => log(`ipc_${event}`, channel.length),
         placement: {
@@ -172,17 +171,16 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       })
       const stopBridge = registerBridge(bridge, wc, tabs, onGrover, log)
 
-      // the browser tabs belong to the account the page names through `session.account`
-      // (read-only here): nothing shows until it does, and another account wipes them first.
-      const stopAccount = browser
-        ? followPageAccount(sessions.pageAccount, browser)
-        : () => undefined
+      // The browser tabs belong to the account the page names through `app.account` (the one
+      // binding, read-only here): nothing shows until it does, and
+      // another account wipes them first.
+      const stopAccount = browser ? followPageAccount(bridge.pageAccount, browser) : () => undefined
 
       // Grover's work tabs' profile follows the same account: another account, signed out
       // or a 401 empties it before a work tab opens in it again.
       const workTabs = maybe(deps, 'tabsAccount')
       const stopWorkAccount = workTabs
-        ? followWorkAccount(sessions.pageAccount, workTabs)
+        ? followWorkAccount(bridge.pageAccount, workTabs)
         : () => undefined
 
       // a main-frame navigation or reload leaves no tab over the next page.

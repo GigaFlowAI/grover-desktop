@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { BrowserChanged } from '../../contracts/bridge'
-import type { PageAccount, PageAccountHook } from '../session-host/page-account'
+import type { PageAccount, PageAccountHook } from '../shell/page-account'
 import type { BrowserStore } from './browser-store'
 import type { AccountTabs, PersonFailure, PersonTabsCore } from './person-view'
 
 // the person's browser tabs belong to the
 // Grover account that opened them, never to whoever holds the session cookie next. The account is
-// the one `session.account` names (`session-host/page-account.ts`, read-only here), kept as a
+// the one `app.account` names (`shell/page-account.ts`, read-only here), kept as a
 // SHA-256 key (never the raw id). Until the page names it, and while a boundary's wipe runs, every
 // browser@1 call answers nothing: no tab listed, none opened or shown. A different account (A to B,
 // A to signed out, signed out to B), or a saved file of another account at start, is a boundary:

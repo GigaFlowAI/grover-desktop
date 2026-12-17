@@ -17,7 +17,6 @@ export interface EnvLine {
 }
 
 export const USAGE: string
-export const DOWNLOAD_PLACEHOLDER: string
 export const PLIST_REMOVED: readonly string[]
 export const APP_ICON: string
 export const ELECTRON_ICON: string
@@ -43,7 +42,6 @@ export function plistValues(
 ): readonly (readonly [key: string, type: 'string' | 'json', value: string])[]
 export function helperBundleId(electronId: string, bundleId: string): string
 export function parseEnv(text: string): Record<string, string>
-export function envPlan(text: string, origin: string, under?: Record<string, string>): EnvLine[]
 export function applyEnv(text: string, plan: readonly EnvLine[]): string
 export function nextSteps(a: {
   readonly flavour: Flavour

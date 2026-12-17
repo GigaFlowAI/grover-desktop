@@ -11,18 +11,18 @@ const esbuild = require('esbuild')
 
 const root = path.join(__dirname, '..')
 // the canvas tab's own preload, `canvas-preload.js`, beside the app's.
-// `session-host.js`, the entry of each session's utilityProcess.
+// `pty-host.js`: the entry of each `pty@1` PTY's utilityProcess.
 const DEFAULT_ENTRIES = {
   main: 'src/main/index.ts',
   preload: 'src/preload/index.ts',
   'canvas-preload': 'src/preload/canvas.ts',
-  'session-host': 'src/main/session-host/host-entry.ts',
+  'pty-host': 'src/main/pty/pty-entry.ts',
 }
 
 /**
  * never bundled. `electron` is the runtime's own; `node-pty` is a native
  * module, required at run time from `node_modules/node-pty` (unpacked from the asar), and only by
- * `session-host.js`.
+ * `pty-host.js`.
  */
 const EXTERNAL = ['electron', 'node-pty']
 
@@ -62,11 +62,9 @@ async function bundle(argv, opts = {}) {
     target: 'node22',
     sourcemap: true,
     external: EXTERNAL,
-    // `@grover/device-protocol` (and, for LocalHost, `@grover/agent-session` and
-    // `@grover/session-host`) are bundled from their source (their `source` export), so the desktop
+    // `@grover/device-protocol` is bundled from its source (its `source` export), so the desktop
     // never needs a package built first; `module` is esbuild's default, kept.
     conditions: ['source', 'module'],
-    // @xterm/headless names a "module" entry it doesn't ship: "main" first (session-host.js).
     mainFields: ['main', 'module'],
     logLevel: 'info',
   })

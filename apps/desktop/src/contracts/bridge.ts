@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 320, "skipBlankLines": true, "skipComments": true }] -- 2026-12-16: one registry of every bridge channel; browser@1 (1.6.0) and session@1's listAdapters, nudge, replay (1.7.0) */
+/* eslint max-lines: ["error", { "max": 360, "skipBlankLines": true, "skipComments": true }] -- 2026-12-16: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0) */
 import { z } from 'zod'
 import {
   setupDragArgsSchema,
@@ -23,24 +23,26 @@ import { canvasThreadIdSchema } from './canvas-address'
 import { CANVAS_WORDS_MAX } from './canvas-protocol'
 import { channelName, ipcErrorSchema, type ChannelName, type ChannelSchema } from './ipc'
 import {
-  sessionAccountArgsSchema,
-  sessionArgsSchema,
-  sessionAdaptersSchema,
-  sessionAttachedSchema,
-  sessionDataSchema,
-  sessionInputSchema,
-  sessionNudgeSchema,
-  sessionNudgesSchema,
-  sessionReplaySchema,
-  sessionResizeSchema,
-  sessionStartedSchema,
-  sessionStartSchema,
-  sessionStateSchema,
-  type SessionApi,
-} from './session'
+  appAccountArgsSchema,
+  ptyAckArgsSchema,
+  ptyAttachedSchema,
+  ptyDataSchema,
+  ptyExitSchema,
+  ptyIdArgsSchema,
+  ptyListedSchema,
+  ptyProbeArgsSchema,
+  ptyProbeSchema,
+  ptyResizeArgsSchema,
+  ptySignalSchema,
+  ptySpawnArgsSchema,
+  ptySpawnedSchema,
+  ptyWriteArgsSchema,
+  type AppApi,
+  type PtyApi,
+} from './pty'
 
 export * from './browser'
-export * from './session'
+export * from './pty'
 
 // the seam between the web app
 // and the desktop. The web app owns every pixel of UI; the bridge only lets it put a native tab
@@ -60,7 +62,12 @@ export * from './session'
 
 // 1.8.0: `session.account` takes an optional reason with a null account.
 // 1.9.0: `BrowserTab.download`, the last file a tab saved (name only, and when); additive.
-export const BRIDGE_VERSION = '1.9.0' // semver; minor = additive, major = breaking
+// 1.10.0 (agent sessions revision 4): `pty@1`, a PTY by launch grant, its bytes, acks, exits and
+// signals, and `app.account` on `app@1`, the one account binding; additive.
+// 2.0.0 (agent sessions revision 4): `session@1` removed, so a major. The shell always loads the
+// current web app, which reaches agent sessions through `pty@1` only; a page that still asks for
+// `session@1` finds it unsupported (`supports`) and shows Start's app note.
+export const BRIDGE_VERSION = '2.0.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([
@@ -70,8 +77,8 @@ export const capabilitySchema = z.enum([
   'setup@1',
   'profile@1',
   'canvas@1',
-  'session@1',
   'browser@1',
+  'pty@1',
 ])
 export type Capability = z.infer<typeof capabilitySchema>
 export const CAPABILITIES: readonly Capability[] = capabilitySchema.options
@@ -152,8 +159,9 @@ export interface GroverDesktop {
   readonly setup: SetupApi
   readonly profile: ProfileApi
   readonly canvas: CanvasApi
-  readonly session: SessionApi
   readonly browser: BrowserApi
+  readonly pty: PtyApi
+  readonly app: AppApi
 }
 
 /** what the canvas tab is asked to open: the open chat and the keyed URL the API minted. */
@@ -307,42 +315,6 @@ export const BRIDGE_CHANNELS = {
   }),
   canvasHide: def('canvas', 'hide', 'canvas@1', { args: none, answer: ok }),
   canvasClose: def('canvas', 'close', 'canvas@1', { args: none, answer: ok }),
-  sessionStart: def('session', 'start', 'session@1', {
-    args: sessionStartSchema,
-    answer: sessionStartedSchema,
-  }),
-  sessionAttach: def('session', 'attach', 'session@1', {
-    args: sessionArgsSchema,
-    answer: sessionAttachedSchema,
-  }),
-  sessionInput: def('session', 'input', 'session@1', { args: sessionInputSchema, answer: ok }),
-  sessionResize: def('session', 'resize', 'session@1', { args: sessionResizeSchema, answer: ok }),
-  sessionShare: def('session', 'share', 'session@1', {
-    args: sessionArgsSchema,
-    answer: sessionStateSchema,
-  }),
-  sessionPause: def('session', 'pause', 'session@1', {
-    args: sessionArgsSchema,
-    answer: sessionStateSchema,
-  }),
-  sessionStop: def('session', 'stop', 'session@1', { args: sessionArgsSchema, answer: ok }),
-  sessionAccount: def('session', 'account', 'session@1', {
-    args: sessionAccountArgsSchema,
-    answer: ok,
-  }),
-  sessionNudges: def('session', 'nudges', 'session@1', {
-    args: sessionNudgesSchema,
-    answer: sessionStateSchema,
-  }),
-  sessionListAdapters: def('session', 'listAdapters', 'session@1', {
-    args: none,
-    answer: sessionAdaptersSchema,
-  }),
-  sessionNudge: def('session', 'nudge', 'session@1', { args: sessionNudgeSchema, answer: ok }),
-  sessionReplay: def('session', 'replay', 'session@1', {
-    args: sessionArgsSchema,
-    answer: sessionReplaySchema,
-  }),
   browserList: def('browser', 'list', 'browser@1', {
     args: browserListArgs,
     answer: z.array(browserTabSchema),
@@ -362,6 +334,15 @@ export const BRIDGE_CHANNELS = {
   browserShow: def('browser', 'show', 'browser@1', { args: browserShowArgs, answer: ok }),
   browserHide: def('browser', 'hide', 'browser@1', { args: browserIdArgs, answer: ok }),
   browserClose: def('browser', 'close', 'browser@1', { args: browserIdArgs, answer: ok }),
+  appAccount: def('app', 'account', 'app@1', { args: appAccountArgsSchema, answer: ok }),
+  ptyProbe: def('pty', 'probe', 'pty@1', { args: ptyProbeArgsSchema, answer: ptyProbeSchema }),
+  ptySpawn: def('pty', 'spawn', 'pty@1', { args: ptySpawnArgsSchema, answer: ptySpawnedSchema }),
+  ptyAttach: def('pty', 'attach', 'pty@1', { args: ptyIdArgsSchema, answer: ptyAttachedSchema }),
+  ptyWrite: def('pty', 'write', 'pty@1', { args: ptyWriteArgsSchema, answer: ok }),
+  ptyResize: def('pty', 'resize', 'pty@1', { args: ptyResizeArgsSchema, answer: ok }),
+  ptyKill: def('pty', 'kill', 'pty@1', { args: ptyIdArgsSchema, answer: ok }),
+  ptyList: def('pty', 'list', 'pty@1', { args: none, answer: z.array(ptyListedSchema).max(64) }),
+  ptyAck: def('pty', 'ack', 'pty@1', { args: ptyAckArgsSchema, answer: ok }),
 } as const
 
 /** The `setup@1` channels a capability provider brings; without one they answer `unsupported`. */
@@ -382,10 +363,14 @@ export const BRIDGE_EVENTS = {
   tabsInput: { channel: channelName('tabs', 'input', 1), payload: tabIdSchema },
   /** a click on the canvas page sent words (the chat and the words, nothing else). */
   canvasSent: { channel: channelName('canvas', 'sent', 1), payload: canvasSentSchema },
-  /** the byte stream, to the attached page only (its frames, nothing of another session). */
-  sessionData: { channel: channelName('session', 'data', 1), payload: sessionDataSchema },
   /** a person tab changed: that chat's list, to the main view only (never to the cloud). */
   browserChanged: { channel: channelName('browser', 'changed', 1), payload: browserChangedSchema },
+  /** pty@1: an attached PTY's output, to the main view only. */
+  ptyData: { channel: channelName('pty', 'data', 1), payload: ptyDataSchema },
+  /** pty@1: a PTY of the bound account ended (its code; null when a signal ended it). */
+  ptyExit: { channel: channelName('pty', 'exit', 1), payload: ptyExitSchema },
+  /** pty@1: a file the plan declared in the PTY's config folder was touched (its name only). */
+  ptySignal: { channel: channelName('pty', 'signal', 1), payload: ptySignalSchema },
 } as const
 
 /** a rect with no area, or wholly outside the viewport, hides instead of showing. */

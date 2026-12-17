@@ -4,6 +4,7 @@ import {
   BRIDGE_VERSION,
   CAPABILITIES,
   SETUP_AREAS,
+  type AppApi,
   type BridgeChannel,
   type BridgeError,
   type BrowserApi,
@@ -11,7 +12,7 @@ import {
   type GroverDesktop,
   type Platform,
   type ProfileApi,
-  type SessionApi,
+  type PtyApi,
   type SetupApi,
   type SetupArea,
 } from '../contracts/bridge'
@@ -65,44 +66,55 @@ export function buildApi(io: PreloadIo, facts: ShellFacts): GroverDesktop {
     setup: setupApi(call, facts.setupAreas ?? []),
     profile: profileApi(call),
     canvas: canvasApi(call, io.subscribe),
-    session: sessionApi(call, io.subscribe),
     browser: browserApi(call, io.subscribe),
+    pty: ptyApi(call, io.subscribe),
+    app: appApi(call),
   }
 }
 
 /**
- * `session@1`. A start's refusal resolves `{ ok: false, why }`; `onData` hears
- * only well-formed frames (the byte stream: bytes stay bytes).
+ * `pty@1`. A spawn's refusal resolves `{ ok: false, refused }`; a refused call rejects with the
+ * `BridgeError` (`not_found` for another account's or an unknown PTY). The events hear only
+ * well-formed payloads (bytes stay bytes).
  */
-export function sessionApi(call: Call, subscribe: PreloadIo['subscribe']): SessionApi {
+export function ptyApi(call: Call, subscribe: PreloadIo['subscribe']): PtyApi {
   const C = BRIDGE_CHANNELS
+  const E = BRIDGE_EVENTS
   return {
-    start: (o) => call(C.sessionStart, o),
-    attach: (sessionId) => call(C.sessionAttach, { sessionId }),
-    input: async (sessionId, attachmentId, bytes) =>
-      void (await call(C.sessionInput, { sessionId, attachmentId, bytes })),
-    resize: async (sessionId, attachmentId, size) =>
-      void (await call(C.sessionResize, { sessionId, attachmentId, ...size })),
-    share: (sessionId) => call(C.sessionShare, { sessionId }),
-    pause: (sessionId) => call(C.sessionPause, { sessionId }),
-    stop: async (sessionId) => void (await call(C.sessionStop, { sessionId })),
-    nudges: (sessionId, on) => call(C.sessionNudges, { sessionId, on }),
-    // 1.8.0: the reason goes as given (main reads only `unauthorized`), never dropped or refused here.
-    account: async (account, reason) =>
-      void (await call(C.sessionAccount, reason === undefined ? { account } : { account, reason })),
-    listAdapters: () => call(C.sessionListAdapters, undefined),
-    nudge: async (sessionId, change) =>
-      void (await call(C.sessionNudge, {
-        sessionId,
-        messages: change.messages,
-        clicks: change.clicks,
-      })),
-    replay: (sessionId) => call(C.sessionReplay, { sessionId }),
+    probe: (binary) => call(C.ptyProbe, { binary }),
+    spawn: (grant, size) => call(C.ptySpawn, { grant, size }),
+    attach: (ptyId) => call(C.ptyAttach, { ptyId }),
+    write: async (ptyId, bytes) => void (await call(C.ptyWrite, { ptyId, bytes })),
+    resize: async (ptyId, size) => void (await call(C.ptyResize, { ptyId, size })),
+    kill: async (ptyId) => void (await call(C.ptyKill, { ptyId })),
+    list: () => call(C.ptyList, undefined),
+    ack: async (ptyId, bytes) => void (await call(C.ptyAck, { ptyId, bytes })),
     onData: (fn) =>
-      subscribe(BRIDGE_EVENTS.sessionData.channel, (raw) => {
-        const data = parseEvent(BRIDGE_EVENTS.sessionData.payload, raw)
-        if (data) fn(data)
+      subscribe(E.ptyData.channel, (raw) => {
+        const d = parseEvent(E.ptyData.payload, raw)
+        if (d) fn(d)
       }),
+    onExit: (fn) =>
+      subscribe(E.ptyExit.channel, (raw) => {
+        const e = parseEvent(E.ptyExit.payload, raw)
+        if (e) fn(e)
+      }),
+    onSignal: (fn) =>
+      subscribe(E.ptySignal.channel, (raw) => {
+        const s = parseEvent(E.ptySignal.payload, raw)
+        if (s) fn(s)
+      }),
+  }
+}
+
+/** `app@1`'s account: the reason goes as given (main reads only `unauthorized`). */
+export function appApi(call: Call): AppApi {
+  return {
+    account: async (account, reason) =>
+      void (await call(
+        BRIDGE_CHANNELS.appAccount,
+        reason === undefined ? { account } : { account, reason },
+      )),
   }
 }
 

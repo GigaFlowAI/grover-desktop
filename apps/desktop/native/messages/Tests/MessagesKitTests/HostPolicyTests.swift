@@ -55,7 +55,6 @@ import Testing
   @Test func test_the_part_keeps_its_own_keychain_item_and_dev_another() {
     #expect(HostPolicy.keychainService(.release) == "ai.trygrover.desktop.messages")
     #expect(HostPolicy.keychainService(.dev) == "ai.trygrover.desktop.dev.messages")
-    for b in [PartBuild.release, .dev] { #expect(!HostPolicy.keychainService(b).hasPrefix("ai.trygrover.helper")) }
   }
 
   @Test func test_dev_and_release_keep_separate_folders_and_sockets() {

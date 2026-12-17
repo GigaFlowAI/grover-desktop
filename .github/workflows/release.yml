@@ -1,12 +1,16 @@
 # Builds Grover.app and publishes it as a GitHub Release: on a GitHub-hosted Mac, from a release
-# tag (vX.Y.Z, pushed by the export), universal (Apple silicon and Intel). `install.sh` downloads
-# it and checks its SHA-256.
+# tag (vX.Y.Z, pushed by the export), universal (Apple silicon and Intel). This repository's
+# releases are the download host: every file has a stable name, so
+# https://github.com/<this repo>/releases/latest/download/<file> is the release marked Latest.
+# `install.sh` downloads the zip from there with curl and checks its SHA-256.
 #
 # Two kinds of release, chosen by one repository variable, APPLE_TEAM_ID:
 #   - set (signing configured): the `sign` job signs the app with the team's Developer ID, with the
 #     hardened runtime, inside out, notarizes it with Apple and staples the ticket; install.sh then
-#     only checks the signature and Gatekeeper's verdict. An unsigned build is never published:
-#     if signing fails or its secrets are missing, nothing is.
+#     only checks the signature and Gatekeeper's verdict. The sign job also makes Grover-mac.dmg
+#     (drag to Applications; signed, notarized, stapled) and releases.json, the update feed the
+#     app checks (Squirrel.Mac); only a signed release has them. An unsigned build is never
+#     published: if signing fails or its secrets are missing, nothing is.
 #   - not set: the app is signed ad hoc only, and install.sh signs it on your own Mac with a
 #     certificate that exists only there ("Grover Local").
 #
@@ -157,8 +161,14 @@ jobs:
         env:
           GROVER_NOTARY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           GROVER_NOTARY_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          # Sealed into the signed app (Contents/Resources/update.json): only it updates itself.
+          GROVER_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/releases.json
         run: |
+          # The app and its zip, then Grover-mac.dmg from the same stapled app (signed, notarized,
+          # stapled), each with its .sha256.
           node apps/desktop/scripts/sign-release.cjs --zip release/Grover-mac.zip --out signed
+          # The update feed: this version and this release's own zip.
+          node apps/desktop/scripts/update-feed.cjs --tag "$TAG" --repo "$GITHUB_REPOSITORY" --out signed/releases.json
           # The installer from this job's own checkout of the tag, not the build job's output.
           cp install.sh signed/install.sh
           printf '%s\n' "$GROVER_TEAM_ID" > signed/signed-by-team.txt
@@ -211,11 +221,20 @@ jobs:
             exit 1
           fi
           rm release/signed-by-team.txt
+          # The download and the update feed come only from the sign job.
+          for f in Grover-mac.dmg Grover-mac.dmg.sha256 releases.json; do
+            [ -s "release/$f" ] || { echo "The signed build lacks $f: not publishing it." >&2; exit 1; }
+          done
+          (cd release && shasum -a 256 -c Grover-mac.dmg.sha256)
+      - name: An unsigned build has no download and no update feed
+        if: ${{ env.SIGNED != 'true' }}
+        run: rm -f release/Grover-mac.dmg release/Grover-mac.dmg.sha256 release/releases.json
       # Attestations in a private repository need GitHub Enterprise Cloud: only while it is public.
       - if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: release/Grover-mac.zip
+          # The zip and (signed) the dmg, with their .sha256 files.
+          subject-path: release/Grover-mac.*
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,20 +245,49 @@ jobs:
           else
             how="The installer signs it on your Mac with a certificate that exists only there. This release is not signed or notarized by Apple."
           fi
+          if [ "$SIGNED" = "true" ]; then
+            download="Download **Grover-mac.dmg** below, open it and drag Grover to Applications, then open Grover and sign in. Grover keeps itself up to date."
+          else
+            download="This release has no Mac download yet: install it from Terminal (below)."
+          fi
           cat > notes.md <<NOTES
-          Install or update Grover on your Mac (macOS 14 or later), with the GitHub CLI logged in
-          (gh auth login) as an account with access to this repository, in Terminal:
+          $download
 
-              gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh
+          Or from Terminal (macOS 14 or later), to install or update:
+
+              curl -fsSL https://github.com/${GH_REPO}/releases/latest/download/install.sh | sh
 
           The installer downloads \`Grover-mac.zip\` and checks it against \`Grover-mac.zip.sha256\`.
           $how
           NOTES
+          # Squirrel.Mac installs whatever version the Latest release's feed names, older or not,
+          # so only the highest release tag is marked Latest and carries the feed (a rerun of an
+          # older tag publishes its files but never moves Latest back).
+          highest="$( (gh release list --limit 100 --json tagName --jq '.[].tagName'; echo "$TAG") |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          files="release/Grover-mac.zip release/Grover-mac.zip.sha256 release/install.sh"
+          for f in Grover-mac.dmg Grover-mac.dmg.sha256; do
+            if [ -f "release/$f" ]; then files="$files release/$f"; fi
+          done
+          feed=""
+          if [ -f release/releases.json ] && [ "$latest" = true ]; then feed="release/releases.json"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/Grover-mac.zip release/Grover-mac.zip.sha256 release/install.sh --clobber
+            # A signed release is never replaced by an unsigned build: its dmg and feed would stay
+            # beside an ad hoc zip.
+            if [ "$SIGNED" != "true" ] &&
+              gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'releases.json'; then
+              echo "$TAG is a signed release (it has releases.json): not replacing it with an unsigned build." >&2
+              exit 1
+            fi
+            # The files first, the feed (which names the zip) in a second call, after them.
+            # shellcheck disable=SC2086 # the list of release files, no spaces in any
+            gh release upload "$TAG" $files --clobber
+            if [ -n "$feed" ]; then gh release upload "$TAG" "$feed" --clobber; fi
             # A rerun (say, an ad hoc release now signed) gets the notes for what it now is.
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" release/Grover-mac.zip release/Grover-mac.zip.sha256 release/install.sh \
-              --verify-tag --title "Grover $TAG" --notes-file notes.md
+            # gh makes a draft, uploads every file, then publishes it: the feed never precedes its zip.
+            # shellcheck disable=SC2086
+            gh release create "$TAG" $files $feed --latest="$latest" --verify-tag --title "Grover $TAG" --notes-file notes.md
           fi

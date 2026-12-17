@@ -1,5 +1,6 @@
 import { WebSocket } from 'ws'
-import type { JsonValue } from '@grover/device-protocol'
+import { PTY_PLAN_FRAME, type JsonValue, type PtyPlanAnswerFrame } from '@grover/device-protocol'
+import type { PlanChannel } from '../pty/pty-plan'
 import {
   LOCAL_FRAME_MAX,
   LOCAL_PING_MS,
@@ -67,6 +68,13 @@ export interface DeviceSocket {
   backlog(): number
   /** The network came back (or the computer woke): do not wait out the backoff. */
   retryNow(): void
+  /** The features the API's `welcome` named for this connection; none before it or when down. */
+  features(): readonly string[]
+  /**
+   * `pty@1`'s launch over this socket: ready only while it is open and the API's `welcome` named
+   * `pty.plan` (protocol 1.4; a side sends a frame type only when both speak it).
+   */
+  planChannel(): PlanChannel
 }
 
 export function createDeviceSocket(d: SocketDeps): DeviceSocket {
@@ -83,6 +91,20 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
   let pinger: unknown = null
   let ponged = true
   let forceRefresh = false
+  let features: readonly string[] = []
+  const planListeners = new Set<(frame: PtyPlanAnswerFrame) => void>()
+  const downListeners = new Set<() => void>()
+
+  const openFeatures = (): readonly string[] =>
+    ws && ws.readyState === WebSocket.OPEN ? features : []
+  function sendFrame(frame: object, gen?: number): boolean {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    if (gen !== undefined && gen !== generation) return false // that socket is gone
+    const text = JSON.stringify(frame)
+    if (Buffer.byteLength(text) > LOCAL_FRAME_MAX) return false
+    ws.send(text)
+    return true
+  }
 
   const set = (s: SocketState): void => {
     if (state === s) return
@@ -135,6 +157,7 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
     }
     if (!running || epoch !== loop) return
     const mine = ++generation
+    features = []
     const sock = new WebSocket(d.url, {
       headers: { authorization: `Bearer ${token}` },
       maxPayload: LOCAL_FRAME_MAX,
@@ -169,11 +192,18 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
       // read tolerantly: unknown fields are stripped, and any other frame type from the
       // API (a welcome, one this build doesn't know) needs no answer from a tab device.
       const frame = readServerFrame(json)
-      if (frame.ok && frame.frame.type === 'rpc') d.onFrame(frame.frame, mine)
+      if (!frame.ok) return
+      if (frame.frame.type === 'rpc') d.onFrame(frame.frame, mine)
+      // What both sides speak on this connection: a side sends a frame type only then.
+      else if (frame.frame.type === 'welcome') features = [...frame.frame.features]
+      else if (frame.frame.type === PTY_PLAN_FRAME && ws === sock)
+        for (const l of [...planListeners]) l(frame.frame)
     })
     sock.on('close', () => {
       if (ws !== sock) return
       ws = null
+      features = []
+      for (const l of [...downListeners]) l()
       clearTimers()
       later()
     })
@@ -194,6 +224,7 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
       const sock = ws
       ws = null
       sock?.terminate()
+      for (const l of [...downListeners]) l()
       set('idle')
     },
     quit(last, waitMs = QUIT_CLOSE_MS) {
@@ -202,6 +233,7 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
       clearTimers()
       const sock = ws
       ws = null // its 'close' no longer reconnects
+      for (const l of [...downListeners]) l()
       if (!sock || sock.readyState !== WebSocket.OPEN) {
         sock?.terminate()
         set('idle')
@@ -223,15 +255,23 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
     },
     state: () => state,
     generation: () => generation,
-    send(frame, gen) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return false
-      if (gen !== undefined && gen !== generation) return false // that socket is gone
-      const text = JSON.stringify(frame)
-      if (Buffer.byteLength(text) > LOCAL_FRAME_MAX) return false
-      ws.send(text)
-      return true
-    },
+    send: sendFrame,
     backlog: () => ws?.bufferedAmount ?? 0,
+    features: openFeatures,
+    planChannel(): PlanChannel {
+      return {
+        ready: () => state === 'open' && openFeatures().includes(PTY_PLAN_FRAME),
+        send: (frame) => sendFrame(frame),
+        onAnswer(fn) {
+          planListeners.add(fn)
+          return () => void planListeners.delete(fn)
+        },
+        onDown(fn) {
+          downListeners.add(fn)
+          return () => void downListeners.delete(fn)
+        },
+      }
+    },
     retryNow() {
       if (!running || state !== 'backoff') return
       if (retry !== null) timers.clearTimeout(retry)

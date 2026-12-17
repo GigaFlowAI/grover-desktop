@@ -23,8 +23,8 @@ describe('the page sees window.groverDesktop', () => {
       'setup@1',
       'profile@1',
       'canvas@1',
-      'session@1',
       'browser@1',
+      'pty@1',
     ])
     expect(desktop.supports('tabs@1')).toBe(true)
     const old = fakeBridgeHost({ capabilities: ['app@1'] }).desktop()

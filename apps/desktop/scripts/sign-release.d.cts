@@ -17,6 +17,8 @@ export interface SigningConfig {
   readonly identity: string | null
   readonly team: string
   readonly keychain: string | null
+  /** the update feed sealed into the app, or null. */
+  readonly feed: string | null
   readonly notary: Notary | null
 }
 
@@ -56,3 +58,12 @@ export function notaryOutcome(stdout: string): {
   readonly status: string
 }
 export function gatekeeperNotarized(out: string): boolean
+export const DMG: string
+export const UPDATE_JSON: string
+export function updateJson(feed: string, team: string): string
+export function dmgCreateArgs(folder: string, dmg: string): string[]
+export function dmgSignArgs(
+  dmg: string,
+  cfg: { readonly identity: string | null; readonly keychain: string | null },
+): string[]
+export function gatekeeperDmgArgs(dmg: string): string[]

@@ -1,8 +1,8 @@
 // check.c on a Mac, with real
 // sockets and real signatures, never the Messages part, Messages or Contacts. `build.sh --test`
 // signs this binary ad hoc as `ai.trygrover.listener-check.test` and runs it. Each test prints
-// `ok <name>` or `FAIL <name>: <why>`; scripts/messages-part.test.mjs carries the names to the
-// traceability gate.
+// `ok <name>` or `FAIL <name>: <why>`; a script test carries the names to the traceability
+// gate.
 #include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <signal.h>

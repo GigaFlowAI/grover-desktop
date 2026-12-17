@@ -6,7 +6,7 @@ import { FLAVOURS } from './flavour.cjs'
 import { ZIP } from '../scripts/release-app.cjs'
 
 // the command-line installer, scripts/install.sh.
-// It runs on a person's Mac (`gh api … | sh`), so these checks read it and run its pure functions
+// It runs on a person's Mac (`curl … | sh`), so these checks read it and run its pure functions
 // under a plain POSIX sh (`GROVER_INSTALL_LIB=1` defines them and runs nothing). The download,
 // the signing and the install themselves are a Mac check (status/phases/020.md).
 const SCRIPT = join(__dirname, '..', 'scripts', 'install.sh')
@@ -97,16 +97,19 @@ describe('the command line', () => {
     expect(sh('parse_args --version v0.1.0; release_label').out).toBe('v0.1.0')
   })
 
-  it('the repository is private: the release comes through gh as the person, never an anonymous URL', () => {
-    const body = code.slice(code.indexOf('download_release() {'), code.indexOf('bundle_id_of() {'))
-    expect(body).toContain('gh auth token --hostname github.com')
-    expect(body).toContain('gh release download ${VERSION} --repo "github.com/${REPO}"')
-    // Piped into sh, the script is sh's stdin: gh must not read it.
-    for (const line of body.split('\n').filter((l) => /^\s*gh /.test(l)))
+  it('the repository is public: the release comes with curl from GitHub, the Latest one or --version’s, never through gh', () => {
+    const body = code.slice(code.indexOf('release_base() {'), code.indexOf('bundle_id_of() {'))
+    expect(body).not.toMatch(/^\s*gh /m)
+    expect(code).not.toMatch(/gh (auth|release|api)/)
+    expect(sh('parse_args; release_base').out).toBe(
+      'https://github.com/GigaFlowAI/grover-desktop/releases/latest/download',
+    )
+    expect(sh('parse_args --version v0.2.0; release_base').out).toBe(
+      'https://github.com/GigaFlowAI/grover-desktop/releases/download/v0.2.0',
+    )
+    // Piped into sh, the script is sh's stdin: curl must not read it.
+    for (const line of body.split('\n').filter((l) => /^\s*curl /.test(l)))
       expect(body.slice(body.indexOf(line)).split('||')[0]).toContain('</dev/null')
-    expect(text).not.toMatch(/raw\.githubusercontent|releases\/latest\/download/)
-    // curl reads only the tests' GROVER_INSTALL_BASE.
-    expect(body.lastIndexOf('curl')).toBeLessThan(body.indexOf('return 0'))
   })
 
   it('(tests) GROVER_INSTALL_BASE is read with curl, trailing slash or not', () => {
@@ -129,9 +132,9 @@ describe('the command line', () => {
     }
   })
 
-  it('the install command is gh api for install.sh, piped into sh', () => {
+  it('the install command is curl for the Latest release’s install.sh, piped into sh', () => {
     expect(code).toContain(
-      `INSTALL_CMD="gh api repos/\${REPO}/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh"`,
+      'INSTALL_CMD="curl -fsSL https://github.com/${REPO}/releases/latest/download/install.sh | sh"',
     )
     expect(text).toContain('Uninstall: ${INSTALL_CMD} -s -- --uninstall')
   })

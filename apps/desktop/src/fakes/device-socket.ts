@@ -12,6 +12,7 @@ import {
   type ManifestFrame,
   type RpcFrame,
 } from '../contracts/device'
+import type { PtyPlanAskFrame } from '@grover/device-protocol'
 
 // Grover's side of the device socket, for
 // the device channel's specs and the e2e fixture. A real WebSocket server on 127.0.0.1 that the desktop dials
@@ -32,6 +33,10 @@ export interface FakeDeviceSocketOptions {
   accept?: (req: IncomingMessage) => boolean
   /** Plain HTTP routes (a pairing endpoint, say); return true when handled. Default: 404. */
   http?: (req: IncomingMessage, res: ServerResponse) => boolean
+  /** The features a `welcome` names after each hello; absent, no `welcome` is sent (as before 1.4). */
+  welcome?: readonly string[]
+  /** Answers a `pty.plan` ask (the frame to send back), or null to stay silent. */
+  plans?: (ask: PtyPlanAskFrame) => object | null
 }
 
 export type CallOutcome =
@@ -55,6 +60,10 @@ export interface FakeDeviceSocket {
   readonly rejected: readonly unknown[]
   /** How many `quitting` frames the desktop sent. */
   quits(): number
+  /** Every `pty.plan` ask the desktop sent. */
+  readonly asks: readonly PtyPlanAskFrame[]
+  /** Sends any frame down as it is (a late or stray answer, say). */
+  sendRaw(frame: object): void
   connected(): boolean
   waitForHello(timeoutMs?: number): Promise<void>
   waitForNotification(
@@ -78,6 +87,7 @@ export async function fakeDeviceSocket(o: FakeDeviceSocketOptions = {}): Promise
   const manifests: ManifestFrame['manifest'][] = []
   const notifications: DeviceNotification[] = []
   const rejected: unknown[] = []
+  const asks: PtyPlanAskFrame[] = []
   let quits = 0
   const waiters = new Set<() => void>()
   const pending = new Map<
@@ -136,8 +146,22 @@ export async function fakeDeviceSocket(o: FakeDeviceSocketOptions = {}): Promise
       // Strict, as a sender must be: the protocol's own device frames.
       const frame = deviceFrameSchema.safeParse(raw)
       if (!frame.success) rejected.push(raw)
-      else if (frame.data.type === 'hello') hellos.push(frame.data)
-      else if (frame.data.type === 'manifest') manifests.push(frame.data.manifest)
+      else if (frame.data.type === 'hello') {
+        hellos.push(frame.data)
+        if (o.welcome)
+          ws.send(
+            JSON.stringify({
+              type: 'welcome',
+              protocol: frame.data.protocol,
+              features: o.welcome,
+              capabilities: {},
+            }),
+          )
+      } else if (frame.data.type === 'pty.plan') {
+        asks.push(frame.data)
+        const answer = o.plans?.(frame.data)
+        if (answer) ws.send(JSON.stringify(answer))
+      } else if (frame.data.type === 'manifest') manifests.push(frame.data.manifest)
       else if (frame.data.type === 'quitting') quits++
       else if (frame.data.type === 'rpc') onRpc(frame.data, raw)
       else rejected.push(raw) // the desktop sends no `changed` (the Messages part does)
@@ -189,6 +213,10 @@ export async function fakeDeviceSocket(o: FakeDeviceSocketOptions = {}): Promise
     notifications,
     rejected,
     quits: () => quits,
+    asks,
+    sendRaw(frame) {
+      socket?.send(JSON.stringify(frame))
+    },
     connected: () => socket !== null,
     waitForHello: (ms = 5000) =>
       until(() => (hellos.length > 0 ? true : undefined), 'a hello', ms).then(() => undefined),

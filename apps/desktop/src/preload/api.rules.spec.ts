@@ -1,6 +1,7 @@
 import { BRIDGE_CHANNELS, BRIDGE_EVENTS, BRIDGE_VERSION } from '../contracts/bridge'
 import type { ChannelName } from '../contracts/ipc'
 import { fakeBridgeHost } from '../fakes'
+import { bridgeUnderTest, planFor, type BridgeUnderTest } from '../main/pty/testing'
 import { buildApi, exposesBridge, parseSetupAreas, type PreloadIo } from './api'
 
 // the page's `window.groverDesktop`, over the shell's own handlers.
@@ -54,8 +55,8 @@ describe('bridge.version, capabilities and supports()', () => {
       'setup@1',
       'profile@1',
       'canvas@1',
-      'session@1',
       'browser@1',
+      'pty@1',
     ])
     expect(d.supports('tabs@1')).toBe(true)
     expect(d.supports('tabs@2' as never)).toBe(false)
@@ -151,5 +152,84 @@ describe('setup on the page follows what the providers brought', () => {
     )
     await expect(d.setup.status()).rejects.toEqual({ code: 'origin' })
     await expect(api().api.setup.pair('')).rejects.toEqual({ code: 'invalid' })
+  })
+})
+
+describe('window.groverDesktop.pty and .app, end to end through the bridge', () => {
+  const GRANT = 'q3J9vB0xL2mN7pR4sT6uW8yZ1aC3eG5iK7oQ9dF2hJ4'
+  let t: BridgeUnderTest
+  const made: BridgeUnderTest[] = []
+  afterEach(() => made.splice(0).forEach((m) => m.remove()))
+
+  /** The page's api over a fake shell whose pty@1 is the real bridge over fakes. */
+  function page(sender?: 'iframe') {
+    t = bridgeUnderTest({ plans: { [GRANT]: planFor() } })
+    made.push(t)
+    const h = fakeBridgeHost({ ptys: t.bridge })
+    const listeners = new Map<ChannelName, Set<(p: unknown) => void>>()
+    const io: PreloadIo = {
+      invoke: (c, raw) => h.invoke(c, raw, sender ? h.iframe : h.mainFrame),
+      subscribe(c, fn) {
+        const set = listeners.get(c) ?? new Set()
+        set.add(fn)
+        listeners.set(c, set)
+        return () => void set.delete(fn)
+      },
+    }
+    return {
+      d: buildApi(io, { shell: '1.2.3', platform: 'darwin' }),
+      emit: (c: ChannelName, p: unknown) => listeners.get(c)?.forEach((l) => l(p)),
+    }
+  }
+
+  it('the page names its account, spawns by grant, attaches, writes, lists, acks and kills', async () => {
+    const { d } = page()
+    expect(d.supports('pty@1')).toBe(true)
+    await d.app.account('acct-dana')
+    const r = await d.pty.spawn(GRANT, { cols: 80, rows: 24 })
+    expect(r).toEqual({ ok: true, ptyId: 'pty-1', session: 'row-7d3e' })
+    t.ptys[0]?.print('hello')
+    const a = await d.pty.attach('pty-1')
+    expect(new TextDecoder().decode(a.tail)).toBe('hello')
+    await expect(d.pty.write('pty-1', new TextEncoder().encode('x'))).resolves.toBeUndefined()
+    await expect(d.pty.resize('pty-1', { cols: 90, rows: 30 })).resolves.toBeUndefined()
+    await expect(d.pty.ack('pty-1', 5)).resolves.toBeUndefined()
+    expect(await d.pty.list()).toEqual([
+      { ptyId: 'pty-1', session: 'row-7d3e', size: { cols: 90, rows: 30 } },
+    ])
+    await expect(d.pty.probe('claude')).resolves.toEqual({ found: true, version: '2.0.14' })
+    await expect(d.pty.kill('pty-1')).resolves.toBeUndefined()
+    await expect(d.pty.kill('pty-unknown')).rejects.toEqual({ code: 'not_found' })
+  })
+
+  it('only the main view may call pty@1 or app.account; bad arguments never leave', async () => {
+    const { d } = page('iframe')
+    await expect(d.pty.list()).rejects.toEqual({ code: 'origin' })
+    await expect(d.app.account('acct-dana')).rejects.toEqual({ code: 'origin' })
+    const ok = page().d
+    await expect(ok.pty.probe('/bin/sh')).rejects.toEqual({ code: 'invalid' })
+    await expect(ok.pty.write('p', new Uint8Array(64 * 1024 + 1))).rejects.toEqual({
+      code: 'invalid',
+    })
+  })
+
+  it('the events hear only well-formed payloads', () => {
+    const { d, emit } = page()
+    const got: unknown[] = []
+    d.pty.onData((x) => got.push(x))
+    d.pty.onExit((x) => got.push(x))
+    d.pty.onSignal((x) => got.push(x))
+    const bytes = new Uint8Array([1])
+    emit(BRIDGE_EVENTS.ptyData.channel, { ptyId: 'p1', bytes })
+    emit(BRIDGE_EVENTS.ptyData.channel, { ptyId: 'p1', bytes: 'x' })
+    emit(BRIDGE_EVENTS.ptyExit.channel, { ptyId: 'p1', code: 0 })
+    emit(BRIDGE_EVENTS.ptyExit.channel, { ptyId: 'p1' })
+    emit(BRIDGE_EVENTS.ptySignal.channel, { ptyId: 'p1', name: 'idle' })
+    emit(BRIDGE_EVENTS.ptySignal.channel, { ptyId: 'p1', name: 'IDLE' })
+    expect(got).toEqual([
+      { ptyId: 'p1', bytes },
+      { ptyId: 'p1', code: 0 },
+      { ptyId: 'p1', name: 'idle' },
+    ])
   })
 })

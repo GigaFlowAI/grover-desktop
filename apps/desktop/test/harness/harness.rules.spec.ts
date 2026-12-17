@@ -30,8 +30,8 @@ describe('the bundle script', () => {
       main: 'src/main/index.ts',
       preload: 'src/preload/index.ts',
       'canvas-preload': 'src/preload/canvas.ts',
-      // each session's utilityProcess entry.
-      'session-host': 'src/main/session-host/host-entry.ts',
+      // Each pty@1 PTY's utilityProcess entry.
+      'pty-host': 'src/main/pty/pty-entry.ts',
     })
   })
 
@@ -56,9 +56,18 @@ describe('compose.ts is the one list of modules', () => {
   // in an order that gives a port's provider (tabs) before the modules that need it (shell, device).
   // A new module is a deliberate edit to KNOWN_MODULES here, in the change that adds it: the
   // capability registry after the shell's menu and before the device that sends its manifest; the
-  // sessions module before the shell whose bridge uses its LocalHost; the browser module, a
-  // person's own tabs, before the shell that binds it.
-  const KNOWN_MODULES = ['tabs', 'browser', 'sessions', 'shell', 'capabilities', 'device'] as const
+  // browser module, a person's own tabs, before the shell that binds it; the PTY module before the
+  // shell whose bridge uses it, and before the device that answers its plans; updates
+  // last, after the window it asks over.
+  const KNOWN_MODULES = [
+    'tabs',
+    'browser',
+    'pty',
+    'shell',
+    'capabilities',
+    'device',
+    'updates',
+  ] as const
 
   it('the list holds only known modules, each once, in the allowed order', () => {
     const names = MODULES.map((m) => m.name)

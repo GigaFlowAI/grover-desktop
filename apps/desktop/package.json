@@ -1,6 +1,6 @@
 {
   "name": "@grover/desktop",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "description": "Grover desktop: a thin Electron shell that gives the Grover web app real browser tabs and runs texts on your Mac.",
   "scripts": {
@@ -12,9 +12,7 @@
     "pty:rebuild": "node scripts/pty-rebuild.cjs"
   },
   "dependencies": {
-    "@grover/agent-session": "workspace:*",
     "@grover/device-protocol": "workspace:*",
-    "@grover/session-host": "workspace:*",
     "ws": "^8.22.0",
     "zod": "^4.4.3"
   },

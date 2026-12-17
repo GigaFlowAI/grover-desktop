@@ -164,6 +164,6 @@ let preview = #"{"firstName":"Ana","businessName":"Maple Lane Studio"}"#
     let src = try FileManager.default.contentsOfDirectory(atPath: packageRoot.appendingPathComponent("Sources/MessagesKit").path)
       .map { try String(contentsOf: packageRoot.appendingPathComponent("Sources/MessagesKit/\($0)"), encoding: .utf8) }
       .joined()
-    for banned in ["grover-helper://", "PairingLink", "CFBundleURLTypes", "url.scheme"] { #expect(!src.contains(banned)) }
+    for banned in ["PairingLink", "CFBundleURLTypes", "url.scheme"] { #expect(!src.contains(banned)) }
   }
 }

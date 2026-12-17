@@ -179,7 +179,7 @@ test('the texts steps on a Mac, one at a time, with the drag tile', async () => 
   await inSetup(r, `(s) => s.part.grant('automation_messages')`)
   const done = await until(r, 'Texts are on')
   expect(done).toContain('Go to your Grover chat')
-  // one name. The retired names are built from parts so the export's leak check passes.
-  expect(done).not.toMatch(new RegExp(['help' + 'er', 'Grover' + ' Messages'].join('|'), 'i'))
+  // one name (the retired product names are refused in every exported file by the leak check).
+  expect(done).not.toMatch(/helper/i)
   screenshot('setup-06-texts-on')
 })

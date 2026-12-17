@@ -14,6 +14,9 @@ device ── quitting, once, as the app quits (1.1) ─────────
 device ◄─ rpc { grover/frames { tab, fps } } while someone watches (1.2; not sent yet) ─ server
 device ── rpc { notifications/grover/frame { tab, seq, jpeg } } (1.2) ────────────► readFrameNotice
 device ◄─ rpc { tools/call view_* } (1.3, browser.view; held, never listed) ─────── view host
+device ── agent_session.heartbeat { sessionId } every 60 s per live session (1.4) ─► readDeviceFrame
+device ── pty.plan { rid, grant } (1.4; a local agent session's launch grant) ──► readDeviceFrame
+device ◄─ pty.plan { rid, plan } or { rid, refused: 'grant' } (1.4) ─ readServerFrame ── server
 device ◄─ rpc { callId, message } ─ readServerFrame ─────────────────────────────── server
 ```
 
@@ -35,7 +38,7 @@ device ◄─ rpc { callId, message } ─ readServerFrame ───────�
 
 | Name                                      | What                                                                                            |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `PROTOCOL`, `PROTOCOL_MAJOR`              | The version this build speaks (`'1.3'`, `1`)                                                    |
+| `PROTOCOL`, `PROTOCOL_MAJOR`              | The version this build speaks (`'1.4'`, `1`)                                                    |
 | `protocolSchema`                          | A `MAJOR.MINOR` string                                                                          |
 | `PROTOCOL_FEATURES`, `featuresOf(v)`      | The frame types each minor adds; the features of a version this build knows                     |
 | `parseProtocol(v)`                        | `{ major, minor }` or null                                                                      |
@@ -86,6 +89,8 @@ device ◄─ rpc { callId, message } ─ readServerFrame ───────�
 | `manifestFrameSchema`, `ManifestFrame`                               | `{ type: 'manifest', manifest }`, the whole manifest on any change                                                     |
 | `nudgeFrameSchema`, `NudgeFrame`                                     | `{ type: 'changed', count }` (the `texts.watch` frame)                                                                 |
 | `quittingFrameSchema`, `QuittingFrame`                               | `{ type: 'quitting' }` (1.1): the app is quitting; a socket that drops without it is a lost connection                 |
+| `agentSessionHeartbeatFrameSchema`, `AgentSessionHeartbeatFrame`     | `{ type: 'agent_session.heartbeat', sessionId }` (1.4): one live agent session's beat; no token, no bytes              |
+| `AGENT_SESSION_HEARTBEAT_MS`                                         | 60 s: how often the desktop beats each live agent session                                                              |
 | `rpcFrameSchema`, `RpcFrame`, `jsonRpcMessageSchema`                 | `{ type: 'rpc', callId, message?, failure? }`, both ways                                                               |
 | `deviceFailureSchema`, `DeviceFailure`                               | `device_paused`, `needs_permission { permission }`, `not_sent`                                                         |
 | `deviceFrameSchema`, `DeviceFrame`                                   | Every frame a device sends (strict)                                                                                    |
@@ -97,6 +102,17 @@ device ◄─ rpc { callId, message } ─ readServerFrame ───────�
 | `readServerFrame(json)` → `ServerFrameRead`                          | The device's tolerant receive; unknown capability ids in `welcome` dropped and named                                   |
 | `rpcMessageKind(message)`                                            | `request`, `notification`, `answer` or `unreadable`                                                                    |
 | `METHOD_NOT_FOUND`, `methodNotFound(id)`                             | JSON-RPC's -32601 and its answer                                                                                       |
+
+### Launch plans (`pty-plan.ts`, 1.4)
+
+| Name                                             | What                                                                                                                                                              |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PTY_PLAN_FRAME`                                 | `'pty.plan'`, the frame type both ways                                                                                                                            |
+| `ptyGrantSchema`                                 | A launch grant: base64url, 32 to 128 characters; one use, within 60 s of the session's start                                                                      |
+| `PTY_PLAN_DIRS`                                  | The placeholder folders a plan is built with (`/__grover__/workspace`, `/__grover__/config`); the desktop replaces them in argv, env values and file text         |
+| `ptyPlanSchema`, `PtyPlan`                       | `{ session, binary, argv, env, inherit, files, signals }`: what the desktop spawns; no prompt text, no credential (`inherit` names env the desktop copies itself) |
+| `ptyPlanAskFrameSchema`, `PtyPlanAskFrame`       | Device → server `{ type: 'pty.plan', rid, grant }`                                                                                                                |
+| `ptyPlanAnswerFrameSchema`, `PtyPlanAnswerFrame` | Server → device `{ type: 'pty.plan', rid, plan }` or `{ type: 'pty.plan', rid, refused: 'grant' }`, exactly one                                                   |
 
 ### Pairing (`pairing.ts`)
 
@@ -146,6 +162,7 @@ fixtures/1.0/catalog.json         the catalog's ids and versions at 1.0 (version
 fixtures/1.1/                     what 1.1 adds: the quitting frame, tab_finish's outcome, its welcome
 fixtures/1.2/                     what 1.2 adds: a tab's frame notification, the frames ask, its welcome
 fixtures/1.3/                     what 1.3 adds: browser.view's calls and answers, its manifest and welcome
+fixtures/1.4/                     what 1.4 adds: the agent session heartbeat, the pty.plan ask, its plan and refusal, its welcome
 fixtures/future/                  frames from a newer side: unknown fields, frames and capabilities
 ```
 

@@ -120,7 +120,7 @@ describe('the Messages part is Grover, nested in the one app', () => {
     expect(sh).toContain('ICON="$HERE/../icon.icns"')
     expect(sh).toContain('ICON="$HERE/../icon-dev.icns"')
     expect(sh).toContain('cp "$ICON" "$APP/Contents/Resources/Grover.icns"')
-    // The files themselves: written and checked by scripts/brand/sync.cjs (sync.test.cjs).
+    // The files themselves: written and checked by the brand tooling.
     for (const f of ['icon.icns', 'icon-dev.icns'])
       expect(readFileSync(join(BUILD, f)).subarray(0, 4).toString('latin1')).toBe('icns')
   })
@@ -165,7 +165,7 @@ describe('usage strings and entitlements only on the part', () => {
   })
 })
 
-// node-pty ships in the mac app for each session's host process.
+// node-pty ships in the mac app for each PTY's process.
 // The sandbox that runs these specs is Linux: the package's shape is read here, and the built,
 // signed app is checked on a Mac. electron-builder.config.cjs is declarative only (nothing runs
 // electron-builder); the release app is built by scripts/release-app.cjs, whose merge of node-pty
@@ -177,9 +177,11 @@ describe('node-pty is packaged, unpacked, universal and signed', () => {
     x64ArchFiles: string
   }
 
-  it('the host entry ships, and node-pty is outside every bundle', () => {
-    expect(config['files']).toContain('dist/session-host.js')
-    expect(DEFAULT_ENTRIES['session-host']).toBe('src/main/session-host/host-entry.ts')
+  it('the PTY entry ships, the session host’s does not, and node-pty is outside every bundle', () => {
+    expect(config['files']).not.toContain('dist/session-host.js')
+    expect(DEFAULT_ENTRIES['session-host']).toBeUndefined()
+    expect(config['files']).toContain('dist/pty-host.js')
+    expect(DEFAULT_ENTRIES['pty-host']).toBe('src/main/pty/pty-entry.ts')
     expect(EXTERNAL).toEqual(['electron', 'node-pty'])
   })
 
@@ -205,7 +207,8 @@ describe('node-pty is packaged, unpacked, universal and signed', () => {
       join('prebuilds', 'darwin-x64'),
     ])
     const script = readFileSync(join(BUILD, '..', 'scripts', 'dev-app.cjs'), 'utf8')
-    expect(script).toContain("'session-host.js'")
+    expect(script).not.toContain("'session-host.js'")
+    expect(script).toContain("'pty-host.js'")
     expect(script).toMatch(
       /chmodSync\(path\.join\(dest, 'prebuilds', `darwin-\$\{a\}`, 'spawn-helper'\), 0o755\)/,
     )

@@ -9,6 +9,15 @@ import {
   type ManifestSender,
 } from './manifest'
 import { PERMISSIONS } from './os'
+import {
+  PTY_PLAN_FRAME,
+  ptyGrantSchema,
+  ptyPlanAnswerFrameSchema,
+  ptyPlanAskFrameSchema,
+  ptyPlanSchema,
+  type PtyPlanAnswerFrame,
+  type PtyPlanAskFrame,
+} from './pty-plan'
 import { PROTOCOL, PROTOCOL_MAJOR, negotiate, parseProtocol, protocolSchema } from './version'
 
 // the device socket's
@@ -62,6 +71,20 @@ export type NudgeFrame = z.infer<typeof nudgeFrameSchema>
 export const quittingFrameSchema = z.strictObject({ type: z.literal('quitting') })
 export type QuittingFrame = z.infer<typeof quittingFrameSchema>
 
+/** how often the desktop beats each live agent session it hosts. */
+export const AGENT_SESSION_HEARTBEAT_MS = 60_000
+
+/**
+ * the desktop's heartbeat for one live agent session it hosts, every
+ * `AGENT_SESSION_HEARTBEAT_MS`. It carries the session's id only: no token, no bytes. The server
+ * keeps that session's MCP token alive while the beats come (it expires 3 minutes after the last).
+ */
+export const agentSessionHeartbeatFrameSchema = z.strictObject({
+  type: z.literal('agent_session.heartbeat'),
+  sessionId: z.string().min(1).max(100),
+})
+export type AgentSessionHeartbeatFrame = z.infer<typeof agentSessionHeartbeatFrameSchema>
+
 /** One JSON-RPC 2.0 message (a request, a notification or an answer). */
 export const jsonRpcMessageSchema = z.looseObject({ jsonrpc: z.literal('2.0') })
 
@@ -85,13 +108,18 @@ export const rpcFrameSchema = z.strictObject({
 })
 export type RpcFrame = z.infer<typeof rpcFrameSchema>
 
-/** Every frame a protocol-1 device sends (`quitting` from 1.1). */
+/**
+ * Every frame a protocol-1 device sends (`quitting` from 1.1; `agent_session.heartbeat` and `pty.plan`
+ * from 1.4).
+ */
 export const deviceFrameSchema = z.discriminatedUnion('type', [
   helloFrameSchema,
   manifestFrameSchema,
   nudgeFrameSchema,
   rpcFrameSchema,
   quittingFrameSchema,
+  agentSessionHeartbeatFrameSchema,
+  ptyPlanAskFrameSchema,
 ])
 export type DeviceFrame = z.infer<typeof deviceFrameSchema>
 
@@ -110,8 +138,12 @@ export const welcomeFrameSchema = z.strictObject({
 })
 export type WelcomeFrame = z.infer<typeof welcomeFrameSchema>
 
-/** Every frame a protocol-1 server sends. */
-export const serverFrameSchema = z.discriminatedUnion('type', [welcomeFrameSchema, rpcFrameSchema])
+/** Every frame a protocol-1 server sends (`pty.plan` from 1.4). */
+export const serverFrameSchema = z.discriminatedUnion('type', [
+  welcomeFrameSchema,
+  rpcFrameSchema,
+  ptyPlanAnswerFrameSchema,
+])
 export type ServerFrame = z.infer<typeof serverFrameSchema>
 
 /**
@@ -143,6 +175,10 @@ const receivedNudge = z.object({
   type: z.literal('changed'),
   count: z.number().int().min(0).max(1_000_000),
 })
+const receivedHeartbeat = z.object({
+  type: z.literal('agent_session.heartbeat'),
+  sessionId: z.string().min(1).max(100),
+})
 const receivedFailure = z.discriminatedUnion('code', [
   z.object({ code: z.literal('device_paused') }),
   z.object({ code: z.literal('needs_permission'), permission: z.enum(PERMISSIONS) }),
@@ -154,6 +190,25 @@ const receivedRpc = z.object({
   message: jsonRpcMessageSchema.optional(),
   failure: receivedFailure.optional(),
 })
+const receivedPtyPlanAsk = z.object({
+  type: z.literal(PTY_PLAN_FRAME),
+  rid: z.uuid(),
+  grant: ptyGrantSchema,
+})
+const planShape = ptyPlanSchema.shape
+const receivedPtyPlan = z.object({
+  ...planShape,
+  files: z.array(z.object(planShape.files.element.shape)).max(64),
+  signals: z.array(z.object(planShape.signals.element.shape)).max(8),
+})
+const receivedPtyPlanAnswer = z
+  .object({
+    type: z.literal(PTY_PLAN_FRAME),
+    rid: z.uuid(),
+    plan: receivedPtyPlan.exactOptional(),
+    refused: z.enum(['grant']).exactOptional(),
+  })
+  .refine((f) => (f.plan === undefined) !== (f.refused === undefined))
 const receivedWelcome = z.object({
   type: z.literal('welcome'),
   protocol: protocolSchema,
@@ -173,6 +228,8 @@ export type ReceivedDeviceFrame =
   | NudgeFrame
   | RpcFrame
   | QuittingFrame
+  | AgentSessionHeartbeatFrame
+  | PtyPlanAskFrame
 
 /**
  * What the server knows of a device from its token. a pre-protocol hello (no `protocol`)
@@ -250,6 +307,14 @@ function readDeviceFrameOrThrow(input: JsonValue, sender: DeviceSender): DeviceF
     }
     case 'quitting':
       return ok({ type: 'quitting' })
+    case 'agent_session.heartbeat': {
+      const f = receivedHeartbeat.safeParse(input)
+      return f.success ? ok(f.data) : UNREADABLE
+    }
+    case PTY_PLAN_FRAME: {
+      const f = receivedPtyPlanAsk.safeParse(input)
+      return f.success ? ok(f.data) : UNREADABLE
+    }
     default:
       return { ok: false, why: 'unknown_type', type: head.data.type }
   }
@@ -294,6 +359,12 @@ function readServerFrameOrThrow(input: JsonValue): ServerFrameRead {
     case 'rpc': {
       const f = receivedRpc.safeParse(input)
       return f.success ? { ok: true, frame: f.data, ignored: [] } : UNREADABLE
+    }
+    case PTY_PLAN_FRAME: {
+      const f = receivedPtyPlanAnswer.safeParse(input)
+      if (!f.success) return UNREADABLE
+      const frame: PtyPlanAnswerFrame = f.data
+      return { ok: true, frame, ignored: [] }
     }
     default:
       return { ok: false, why: 'unknown_type', type: head.data.type }

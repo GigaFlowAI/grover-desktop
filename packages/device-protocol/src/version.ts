@@ -6,7 +6,7 @@ import { z } from 'zod'
 // the old one served for at least 90 days.
 
 /** The version this build speaks. */
-export const PROTOCOL = '1.3'
+export const PROTOCOL = '1.4'
 export const PROTOCOL_MAJOR = 1
 
 export const protocolSchema = z
@@ -19,12 +19,16 @@ export const protocolSchema = z
  * only when the negotiated version has it. 1.2's `frames` is a tab's frames inside `rpc`: the
  * server's `grover/frames` ask and the device's `notifications/grover/frame`.
  * 1.3's `view` is the `browser.view` capability's held methods: no new frame type.
+ * 1.4's `agent_session.heartbeat` is the desktop's beat for each live agent session.
+ * 1.4's `pty.plan` is a local agent session's launch: the device redeems a launch grant and the
+ * server answers with the plan it spawns.
  */
 export const PROTOCOL_FEATURES: readonly (readonly string[])[] = [
   /* 1.0 */ ['hello', 'welcome', 'manifest', 'changed', 'rpc'],
   /* 1.1 */ ['quitting'],
   /* 1.2 */ ['frames'],
   /* 1.3 */ ['view'],
+  /* 1.4 */ ['agent_session.heartbeat', 'pty.plan'],
 ]
 
 export interface ProtocolVersion {

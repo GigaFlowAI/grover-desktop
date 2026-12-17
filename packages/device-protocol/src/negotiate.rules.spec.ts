@@ -14,8 +14,8 @@ const sansCapabilities = (w: object | null): object => {
 }
 
 describe('version negotiation', () => {
-  it('this build speaks 1.3, and a version is MAJOR.MINOR', () => {
-    expect(PROTOCOL).toBe('1.3')
+  it('this build speaks 1.4, and a version is MAJOR.MINOR', () => {
+    expect(PROTOCOL).toBe('1.4')
     expect(parseProtocol('1.4')).toEqual({ major: 1, minor: 4 })
     for (const bad of ['1', '1.0.0', 'v1.0', '', '1.x', '12345.1'])
       expect(parseProtocol(bad)).toBeNull()
@@ -50,7 +50,7 @@ describe('version negotiation', () => {
 
   it('the features of 1.0 are the frame types it defines; an unknown major has none', () => {
     expect(featuresOf('1.0')).toEqual(['hello', 'welcome', 'manifest', 'changed', 'rpc'])
-    expect(featuresOf('1.9')).toEqual(featuresOf('1.3'))
+    expect(featuresOf('1.9')).toEqual(featuresOf('1.4'))
     expect(featuresOf('2.0')).toEqual([])
   })
 
@@ -72,8 +72,18 @@ describe('version negotiation', () => {
 
   it('1.3 only adds the view host (browser.view, no frame type); a 1.2 device is never told of it', () => {
     expect(featuresOf('1.3')).toEqual([...featuresOf('1.2'), 'view'])
-    expect(welcomeFrameSchema.parse(welcomeFor('1.3'))).toEqual(read('1.3/down/welcome.json'))
+    expect(sansCapabilities(welcomeFor('1.3'))).toEqual(
+      sansCapabilities(read('1.3/down/welcome.json')),
+    )
     expect(welcomeFor('1.2')?.features).not.toContain('view')
+  })
+
+  it('1.4 only adds the agent session heartbeat and pty.plan (a launch grant redeemed for a plan); a 1.3 device is never sent either', () => {
+    expect(featuresOf('1.4')).toEqual([...featuresOf('1.3'), 'agent_session.heartbeat', 'pty.plan'])
+    expect(welcomeFrameSchema.parse(welcomeFor('1.4'))).toEqual(read('1.4/down/welcome.json'))
+    expect(welcomeFor('1.3')?.features).not.toContain('agent_session.heartbeat')
+    expect(welcomeFor('1.3')?.features).not.toContain('pty.plan')
+    expect(negotiate(PROTOCOL, '1.3')).toMatchObject({ ok: true, protocol: '1.3' })
   })
 
   it('welcomeFor() answers a hello with the negotiated version and the catalog, and parses strictly', () => {

@@ -1,8 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   APP_ICON,
-  DOWNLOAD_PLACEHOLDER,
   ELECTRON_ICON,
   PLIST_REMOVED,
   appFolder,
@@ -12,7 +11,6 @@ import {
   certHashOf,
   devPeerRequirement,
   DEV_FUSES,
-  envPlan,
   FUSE,
   FUSE_SENTINEL,
   fuseBinary,
@@ -142,94 +140,26 @@ describe('the app it makes', () => {
   })
 })
 
-describe('the .env lines (printed, written only when asked)', () => {
-  const origin = 'http://app.localhost:3000'
-  const base0 = {
-    flavour: dev,
-    origin,
-    app: '/Applications/Grover (Dev).app',
-    signedWith: 'Grover Dev',
-    texts: false,
-    envWritten: false,
-  }
-
-  it('an empty file needs the four local dev lines', () => {
-    expect(envPlan('', origin)).toEqual([
-      {
-        key: 'APP_ORIGINS',
-        value: 'http://localhost:3000,http://app.localhost:3000',
-        ok: false,
-      },
-      { key: 'GROVER_PLATFORM_HOST', value: 'app.localhost', ok: false },
-      { key: 'PROPERTY_ORIGIN', value: 'http://localhost:3000', ok: false },
-      { key: 'LOCAL_DESKTOP_DOWNLOAD_URL', value: DOWNLOAD_PLACEHOLDER, ok: false },
-    ])
-  })
-
-  it('existing origins and a set download address are kept', () => {
-    const text = [
-      'APP_ORIGIN=http://localhost:3000',
-      'APP_ORIGINS=http://100.1.2.3:3000',
-      'LOCAL_DESKTOP_DOWNLOAD_URL=https://downloads.example/x',
-    ].join('\n')
-    const plan = envPlan(text, origin)
-    expect(plan.find((l) => l.key === 'APP_ORIGINS')?.value).toBe(
-      'http://100.1.2.3:3000,http://localhost:3000,http://app.localhost:3000',
-    )
-    expect(plan.find((l) => l.key === 'LOCAL_DESKTOP_DOWNLOAD_URL')).toEqual({
-      key: 'LOCAL_DESKTOP_DOWNLOAD_URL',
-      value: 'https://downloads.example/x',
-      ok: true,
-    })
-  })
-
-  it('a file already set needs nothing', () => {
-    const text = applyEnv('', envPlan('', origin))
-    expect(envPlan(text, origin).every((l) => l.ok)).toBe(true)
-  })
-
-  it('a dev build on the web app host itself sets no platform host', () => {
-    expect(envPlan('', 'http://localhost:3000').map((l) => l.key)).toEqual([
-      'APP_ORIGINS',
-      'LOCAL_DESKTOP_DOWNLOAD_URL',
-    ])
-  })
-
-  it('writing replaces the last line of a name and adds the rest, leaving the others', () => {
-    const text = '# keep\nAPP_ORIGINS=\nAPP_ORIGINS=http://x.localhost\nOTHER=1\n'
-    const out = applyEnv(text, envPlan(text, origin))
-    expect(out).toContain('# keep\nAPP_ORIGINS=\nAPP_ORIGINS=http://x.localhost,http://localhost')
-    expect(out).toContain('OTHER=1')
-    expect(out).toContain('# pnpm desktop:dev-app: Grover (Dev) against local dev\n')
-    expect(parseEnv(out)['GROVER_PLATFORM_HOST']).toBe('app.localhost')
-  })
-
-  // The monorepo's .env.example: the public grover-desktop tree has none (it never runs local dev).
-  const envExample = join(__dirname, '..', '..', '..', '.env.example')
-  const inMonorepo = existsSync(envExample)
-
-  ;(inMonorepo ? it : it.skip)(
-    'with the committed defaults under an empty .env, the default origin needs nothing',
-    () => {
-      const under = parseEnv(readFileSync(envExample, 'utf8'))
-      expect(envPlan('', origin, under).filter((l) => !l.ok)).toEqual([])
-      expect(nextSteps({ ...base0, env: envPlan('', origin, under) })).toContain('nothing to set')
-    },
-  )
-
-  it('APP_ORIGINS counts as set when its list plus APP_ORIGIN holds the origin', () => {
-    expect(envPlan('APP_ORIGINS=http://app.localhost:3000', origin)[0]?.ok).toBe(true)
-    expect(envPlan('', 'http://localhost:3000')[0]?.ok).toBe(true)
-    expect(envPlan('APP_ORIGINS=http://x.localhost:3000', origin)[0]?.ok).toBe(false)
-  })
-
+describe('reading and writing .env lines', () => {
   it('quotes and export are read as dotenv reads them', () => {
     expect(parseEnv('export A="x"\nB=\'y\'\n# C=z\n')).toEqual({ A: 'x', B: 'y' })
     // As task reads them: an inline comment is not part of the value, quoted or not.
     expect(
-      parseEnv('APP_ORIGINS=http://x.localhost:3000 # mine\nD="v # kept" # c\nE: plain\nF=a#b\n'),
-    ).toEqual({ APP_ORIGINS: 'http://x.localhost:3000', D: 'v # kept', E: 'plain', F: 'a#b' })
+      parseEnv('A=http://x.localhost:3000 # mine\nD="v # kept" # c\nE: plain\nF=a#b\n'),
+    ).toEqual({ A: 'http://x.localhost:3000', D: 'v # kept', E: 'plain', F: 'a#b' })
     expect(parseEnv('A=x\r\nB="y"\r\n')).toEqual({ A: 'x', B: 'y' })
+  })
+
+  it('writing replaces the last line of a name and adds the rest, leaving the others', () => {
+    const text = '# keep\nA=\nA=old\nOTHER=1\n'
+    const out = applyEnv(text, [
+      { key: 'A', value: 'new', ok: false },
+      { key: 'B', value: 'b', ok: false },
+      { key: 'OTHER', value: '2', ok: true },
+    ])
+    expect(out).toContain('# keep\nA=\nA=new\nOTHER=1')
+    expect(out).toContain('# pnpm desktop:dev-app: Grover (Dev) against local dev\nB=b\n')
+    expect(parseEnv(out)).toEqual({ A: 'new', OTHER: '1', B: 'b' })
   })
 })
 
@@ -240,18 +170,29 @@ describe('the next steps', () => {
     app: '/Applications/Grover (Dev).app',
     signedWith: 'Grover Dev',
     texts: false,
-    env: envPlan('', 'http://app.localhost:3000'),
+    // The lines come from the local stack's own module (dev-env.cjs); any plan prints the same way.
+    env: [
+      { key: 'EXAMPLE_ORIGINS', value: 'http://app.localhost:3000', ok: false },
+      { key: 'EXAMPLE_SET', value: 'x', ok: true },
+    ],
     envWritten: false,
   }
 
   it('the .env lines are printed and the file is said to be unchanged', () => {
     const s = nextSteps(base)
     expect(s).toContain('nothing was changed')
-    expect(s).toContain('GROVER_PLATFORM_HOST=app.localhost')
+    expect(s).toContain('EXAMPLE_ORIGINS=http://app.localhost:3000')
+    expect(s).not.toContain('EXAMPLE_SET')
     expect(s).toContain('task dev:up')
     expect(s).toContain('right-click it in Finder, Open')
     expect(s).toContain('Developer > Pair with a Link from the Clipboard')
     expect(s).toContain('Use a test Apple ID')
+  })
+
+  it('with no plan (no local stack beside the script) no .env line is printed', () => {
+    const s = nextSteps({ ...base, env: null })
+    expect(s).not.toContain('.env')
+    expect(s).toContain('task dev:up.')
   })
 
   it('written lines say so and name the backup', () => {
@@ -288,7 +229,7 @@ describe('the next steps', () => {
       origin: 'https://app.trygrover.ai',
       env: null,
     })
-    expect(s).toContain('pairing no longer waits on LOCAL_DESKTOP_DOWNLOAD_URL')
+    expect(s).toContain('pairing no longer waits on a local download address')
     expect(s).toContain('command-line install')
     expect(s).not.toContain('.env')
   })

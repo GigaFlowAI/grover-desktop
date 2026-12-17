@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { SessionStart } from '../../contracts/bridge'
 import type { TabEvent } from '../../contracts/tabs'
-import { createSessionBridge, type SessionBridgeOptions } from '../session-host/session-bridge'
+import { bridgeUnderTest, planFor, type BridgeUnderTest } from '../pty/testing'
+import { createAppAccount } from '../shell/app-account'
 import { userDataAccountFile, WORK_ACCOUNT_FILE, type WorkAccountFile } from './account-file'
 import {
   createAccountedTabs,
@@ -16,7 +16,7 @@ import { TabManager } from './manager'
 import { HOST_PARTITION } from './partitions'
 
 // the profile
-// `persist:grover-tabs-me` belongs to the account the page names through `session.account`. Made-up
+// `persist:grover-tabs-me` belongs to the account the page names through `app.account`. Made-up
 // people only.
 
 const DANA = 'p_dana'
@@ -255,91 +255,56 @@ describe('a work tab does not open or navigate while a wipe is pending', () => {
   })
 })
 
-describe('a 401 wipes the host profile and the agent sessions keep running', () => {
-  const ORIGIN = 'https://app.example.test'
-  const CREW = 'th_crew'
-  const start: SessionStart = {
-    agent: 'fake-agent',
-    chat: { id: CREW, name: 'Crew' },
-    seed: { chatId: CREW, version: 1, files: [{ path: 'canvas.html', text: '<p>seed</p>' }] },
-    size: { cols: 80, rows: 24 },
-    mcpUrl: `${ORIGIN}/api/v1/mcp`,
-  }
-
-  function fakeHost() {
-    const live = new Set<string>()
-    let n = 0
-    const host = {
-      start: () => {
-        const sessionId = `s-${++n}`
-        live.add(sessionId)
-        return Promise.resolve({
-          sessionId,
-          host: { kind: 'local', label: 'This Mac', remoteInput: false, notices: [] },
-        })
-      },
-      stop: (id: string) => Promise.resolve(void live.delete(id)),
-      attach: (id: string) =>
-        live.has(id)
-          ? Promise.resolve({ id: `a-${++n}`, detach: () => undefined })
-          : Promise.reject(new Error('no-session')),
-      share: (id: string) =>
-        live.has(id)
-          ? Promise.resolve({ shared: true, paused: false, nudges: false, ended: false })
-          : Promise.reject(new Error('ended')),
-    }
-    return host as unknown as typeof host & NonNullable<SessionBridgeOptions['host']>
-  }
-  const running = (host: ReturnType<typeof fakeHost>, id: string) =>
-    host.share(id).then(
-      () => true,
-      () => false,
-    )
+describe('a 401 wipes the host profile and the PTYs keep running', () => {
+  const GRANT = 'q3J9vB0xL2mN7pR4sT6uW8yZ1aC3eG5iK7oQ9dF2hJ4'
+  let t: BridgeUnderTest | null = null
+  afterEach(() => t?.remove())
 
   async function signedIn() {
-    const host = fakeHost()
-    const sessions = createSessionBridge({ host, origin: ORIGIN })
+    const u = bridgeUnderTest({ plans: { [GRANT]: planFor() } })
+    t = u
+    const account = createAppAccount([u.bridge])
     const r = rig()
-    followWorkAccount(sessions.pageAccount, r.tabs)
-    await sessions.account(DANA)
+    followWorkAccount(account.pageAccount, r.tabs)
+    await account.set(DANA)
     await tick()
-    const started = await sessions.start(start)
+    const started = await u.bridge.spawn(GRANT, { cols: 80, rows: 24 })
     if (!('ok' in started) || !started.ok) throw new Error('not started')
     await openMine(r.tabs)
     r.wiped.length = 0
-    return { host, sessions, r, id: started.sessionId }
+    return { u, account, r }
   }
 
-  it('a 401 (null, unauthorized): the profile is wiped, the tabs close, the session runs on', async () => {
-    const { host, sessions, r, id } = await signedIn()
-    await sessions.account(null, 'unauthorized')
+  it('a 401 (null, unauthorized): the profile is wiped, the tabs close, the PTY runs on', async () => {
+    const { u, account, r } = await signedIn()
+    await account.set(null, 'unauthorized')
     await tick()
     expect(r.wiped).toEqual([HOST_PARTITION])
     expect(await r.manager.list()).toEqual([])
-    expect(await running(host, id)).toBe(true)
+    expect(u.ptys[0]?.killed).toBe(0)
   })
 
-  it('an explicit sign-out wipes the profile too (and the sessions end, as before)', async () => {
-    const { host, sessions, r, id } = await signedIn()
-    await sessions.account(null, 'signed_out')
+  it('an explicit sign-out wipes the profile too, and the PTYs end', async () => {
+    const { u, account, r } = await signedIn()
+    await account.set(null, 'signed_out')
     await tick()
     expect(r.wiped).toEqual([HOST_PARTITION])
-    expect(await running(host, id)).toBe(false)
+    expect(u.ptys[0]?.killed).toBe(1)
   })
 
   it('Dana back after a 401 wipes once more: null to Dana is a boundary, the profile starts hers', async () => {
-    const { sessions, r } = await signedIn()
-    await sessions.account(null, 'unauthorized')
+    const { account, r } = await signedIn()
+    await account.set(null, 'unauthorized')
     await tick()
     r.wiped.length = 0
-    await sessions.account(DANA)
+    await account.set(DANA)
     await tick()
     expect(r.wiped).toEqual([HOST_PARTITION])
   })
 
   it('the hook the tabs read has no setter', () => {
-    const sessions = createSessionBridge({ host: null, origin: ORIGIN })
-    expect((sessions.pageAccount as unknown as Record<string, unknown>).set).toBeUndefined()
+    const account = createAppAccount([])
+    expect((account.pageAccount as unknown as Record<string, unknown>).set).toBeUndefined()
   })
 })
 

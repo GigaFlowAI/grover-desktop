@@ -35,7 +35,7 @@ const { release } = FLAVOURS
 const TEAM = 'ABCDE12345'
 const SCRIPT = readFileSync(join(__dirname, '..', 'scripts', 'sign-release.cjs'), 'utf8')
 
-/** The release workflow: oss/root/ in the monorepo, .github/ at the root of the public tree. */
+/** The release workflow: in the export's root templates here, at .github/ in the public tree. */
 const WORKFLOW = (() => {
   const candidates = [
     join(__dirname, '..', '..', '..', 'oss', 'root', '.github', 'workflows', 'release.yml'),
@@ -278,6 +278,7 @@ describe('credentials arrive only from the environment', () => {
       identity: null,
       team: TEAM,
       keychain: '/k',
+      feed: null,
       notary: null,
     })
   })

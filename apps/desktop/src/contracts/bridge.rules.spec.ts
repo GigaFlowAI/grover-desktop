@@ -2,6 +2,9 @@ import { setupResultSchema } from '@grover/device-protocol'
 import {
   BRIDGE_CHANNELS,
   BRIDGE_VERSION,
+  PTY_TAIL_MAX,
+  PTY_UNACKED_MAX,
+  PTY_WRITE_MAX,
   CAPABILITIES,
   BRIDGE_EVENTS,
   bridgeInfoSchema,
@@ -28,8 +31,8 @@ describe('the v1 bridge', () => {
       'setup@1',
       'profile@1',
       'canvas@1',
-      'session@1',
       'browser@1',
+      'pty@1',
     ])
     for (const c of Object.values(BRIDGE_CHANNELS)) expect(CAPABILITIES).toContain(c.capability)
   })
@@ -64,8 +67,15 @@ describe('the v1 bridge', () => {
 })
 
 describe('1.2.0 adds profile@1 and tabs.onInput, 1.3.0 a texts reason', () => {
-  it('the version is 1.9.0 (canvas@1, session@1, browser@1, then listAdapters, then the account’s reason, then the download note, each additive) and the major is still 1', () => {
-    expect(BRIDGE_VERSION).toBe('1.9.0')
+  it('the version is 2.0.0: removing session@1 is a major', () => {
+    expect(BRIDGE_VERSION).toBe('2.0.0')
+    expect(CAPABILITIES).not.toContain('session@1')
+    expect(Object.values(BRIDGE_CHANNELS).map((c) => c.channel)).not.toContainEqual(
+      expect.stringMatching(/^grover:session\./),
+    )
+    expect(Object.values(BRIDGE_EVENTS).map((e) => e.channel)).not.toContainEqual(
+      expect.stringMatching(/^grover:session\./),
+    )
   })
 
   it('a texts enable may answer part_not_started, and the bridge carries it', () => {
@@ -182,14 +192,14 @@ describe('browser@1', () => {
     expect(BRIDGE_EVENTS.browserChanged.channel).toBe('grover:browser.changed@1')
   })
 
-  it('additive: tabs@1 still has only list, show and hide, and the major is 1', () => {
+  it('additive: tabs@1 still has only list, show and hide; only session@1 leaving raised the major', () => {
     const tabs = Object.values(BRIDGE_CHANNELS).filter((c) => c.capability === 'tabs@1')
     expect(tabs.map((c) => c.channel).sort()).toEqual([
       'grover:tabs.hide@1',
       'grover:tabs.list@1',
       'grover:tabs.show@1',
     ])
-    expect(BRIDGE_VERSION.startsWith('1.')).toBe(true)
+    expect(BRIDGE_VERSION.startsWith('2.')).toBe(true)
   })
 
   it('a tab id is btab-<hex>, never a TabsPort id; the tab is strict and keeps the full URL', () => {
@@ -219,5 +229,115 @@ describe('browser@1', () => {
     expect(browserOpenSchema.safeParse({ threadId: 'bad id', url: 'a.example.com' }).success).toBe(
       false,
     )
+  })
+})
+
+describe('the pty@1 contract (bridge 1.10.0)', () => {
+  const C = BRIDGE_CHANNELS
+  const GRANT = 'q3J9vB0xL2mN7pR4sT6uW8yZ1aC3eG5iK7oQ9dF2hJ4'
+
+  it('pty@1 has probe, spawn, attach, write, resize, kill, list and ack; app@1 gains account', () => {
+    const pty = Object.values(C).filter((c) => c.capability === 'pty@1')
+    expect(pty.map((c) => c.channel).sort()).toEqual(
+      ['probe', 'spawn', 'attach', 'write', 'resize', 'kill', 'list', 'ack']
+        .map((m) => `grover:pty.${m}@1`)
+        .sort(),
+    )
+    expect(C.appAccount).toMatchObject({ channel: 'grover:app.account@1', capability: 'app@1' })
+  })
+
+  it('data, exit and signal are events to the main view, each strictly shaped', () => {
+    const E = BRIDGE_EVENTS
+    expect([E.ptyData.channel, E.ptyExit.channel, E.ptySignal.channel]).toEqual([
+      'grover:pty.data@1',
+      'grover:pty.exit@1',
+      'grover:pty.signal@1',
+    ])
+    const bytes = new Uint8Array([104, 105])
+    expect(E.ptyData.payload.safeParse({ ptyId: 'p1', bytes }).success).toBe(true)
+    expect(E.ptyData.payload.safeParse({ ptyId: 'p1', bytes: 'hi' }).success).toBe(false)
+    expect(E.ptyExit.payload.safeParse({ ptyId: 'p1', code: null }).success).toBe(true)
+    expect(E.ptyExit.payload.safeParse({ ptyId: 'p1', code: 1.5 }).success).toBe(false)
+    expect(E.ptySignal.payload.safeParse({ ptyId: 'p1', name: 'idle' }).success).toBe(true)
+    expect(E.ptySignal.payload.safeParse({ ptyId: 'p1', name: '../idle' }).success).toBe(false)
+    expect(E.ptySignal.payload.safeParse({ ptyId: 'p1', name: 'idle', file: '/x' }).success).toBe(
+      false,
+    )
+  })
+
+  it('spawn takes a launch grant and a size, never argv; its answer is the PTY or a refusal', () => {
+    const args = C.ptySpawn.schema.args
+    expect(args.safeParse({ grant: GRANT, size: { cols: 80, rows: 24 } }).success).toBe(true)
+    expect(
+      args.safeParse({ grant: GRANT, size: { cols: 80, rows: 24 }, argv: ['claude'] }).success,
+    ).toBe(false)
+    expect(args.safeParse({ grant: 'short', size: { cols: 80, rows: 24 } }).success).toBe(false)
+    expect(args.safeParse({ grant: GRANT, size: { cols: 9, rows: 24 } }).success).toBe(false)
+    expect(args.safeParse({ grant: GRANT, size: { cols: 80, rows: 201 } }).success).toBe(false)
+    const answer = C.ptySpawn.schema.answer
+    expect(answer.safeParse({ ok: true, ptyId: 'p1', session: 'row-1' }).success).toBe(true)
+    for (const refused of ['not-allowed', 'grant', 'busy'])
+      expect(answer.safeParse({ ok: false, refused }).success).toBe(true)
+    expect(answer.safeParse({ ok: false, refused: 'other' }).success).toBe(false)
+  })
+
+  it('probe takes a bare binary name, never a path, and answers found and a version', () => {
+    const { args, answer } = C.ptyProbe.schema
+    expect(args.safeParse({ binary: 'claude' }).success).toBe(true)
+    for (const binary of ['/usr/bin/claude', '../claude', 'Claude', 'claude --x', ''])
+      expect(args.safeParse({ binary }).success).toBe(false)
+    expect(answer.safeParse({ found: true, version: '2.0.14' }).success).toBe(true)
+    expect(answer.safeParse({ found: false }).success).toBe(true)
+    expect(answer.safeParse({ found: true, version: 'x'.repeat(41) }).success).toBe(false)
+  })
+
+  it('attach answers the raw tail, at most 1 MB; list answers the PTY, its session and size', () => {
+    expect(PTY_TAIL_MAX).toBe(1024 * 1024)
+    const attached = C.ptyAttach.schema.answer
+    expect(attached.safeParse({ tail: new Uint8Array(PTY_TAIL_MAX) }).success).toBe(true)
+    expect(attached.safeParse({ tail: new Uint8Array(PTY_TAIL_MAX + 1) }).success).toBe(false)
+    const list = C.ptyList.schema.answer
+    expect(
+      list.safeParse([{ ptyId: 'p1', session: 'r1', size: { cols: 80, rows: 24 } }]).success,
+    ).toBe(true)
+    expect(
+      list.safeParse([{ ptyId: 'p1', session: 'r1', size: { cols: 80, rows: 24 }, owner: 'x' }])
+        .success,
+    ).toBe(false)
+  })
+
+  it('write carries at most 64 KB; ack counts bytes, never negative', () => {
+    expect(PTY_WRITE_MAX).toBe(64 * 1024)
+    expect(PTY_UNACKED_MAX).toBe(1024 * 1024)
+    const write = C.ptyWrite.schema.args
+    expect(write.safeParse({ ptyId: 'p1', bytes: new Uint8Array(PTY_WRITE_MAX) }).success).toBe(
+      true,
+    )
+    expect(write.safeParse({ ptyId: 'p1', bytes: new Uint8Array(PTY_WRITE_MAX + 1) }).success).toBe(
+      false,
+    )
+    const ack = C.ptyAck.schema.args
+    expect(ack.safeParse({ ptyId: 'p1', bytes: 4096 }).success).toBe(true)
+    expect(ack.safeParse({ ptyId: 'p1', bytes: -1 }).success).toBe(false)
+    expect(ack.safeParse({ ptyId: 'p1', bytes: 1.5 }).success).toBe(false)
+  })
+
+  it('app.account takes an account (or null) and an optional reason, nothing else', () => {
+    const app = C.appAccount.schema.args
+    for (const v of [
+      { account: 'acct-1' },
+      { account: null },
+      { account: null, reason: 'unauthorized' },
+      { account: null, reason: 'future_reason' },
+    ])
+      expect(app.safeParse(v).success).toBe(true)
+    for (const v of [
+      { account: '' },
+      { account: 'a'.repeat(101) },
+      { account: null, reason: '' },
+      { account: 'acct-1', extra: 1 },
+      {},
+    ])
+      expect(app.safeParse(v).success).toBe(false)
   })
 })

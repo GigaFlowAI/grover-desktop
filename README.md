@@ -1,9 +1,15 @@
-# Grover desktop
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/grover-logo-dark.svg">
+    <img alt="Grover" src=".github/assets/grover-logo-light.svg" width="120">
+  </picture>
+</p>
+
+<h1 align="center">Grover desktop</h1>
 
 The source of the Grover desktop app for Mac: the one app that gives Grover real browser tabs on
-your computer and lets Grover read and send your texts from your own Mac. Anyone with access can
-read, build and audit exactly what runs on their machine and what it can reach. The repository is
-private for now: access is by invitation.
+your computer and lets Grover read and send your texts from your own Mac. Anyone can
+read, build and audit exactly what runs on their machine and what it can reach.
 
 > **A read-only mirror.** This repository is exported one way from the private repository where
 > Grover is built; changes land there first. Issues are welcome, and pull requests are read and
@@ -30,39 +36,49 @@ web app. The server, its prompts and its models are not part of this repository.
 
 ## Install on your Mac
 
-On a Mac with macOS 14 or later, with the [GitHub CLI](https://cli.github.com) (`brew install gh`)
-logged in as an account with access to this repository (`gh auth login`), paste this in Terminal:
+On a Mac with macOS 14 or later (Apple silicon or Intel):
+
+1. Download **[Grover-mac.dmg](https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/Grover-mac.dmg)**
+   (the latest [release](https://github.com/GigaFlowAI/grover-desktop/releases/latest)).
+2. Open it and drag **Grover** onto **Applications**.
+3. Open Grover from Applications and sign in with your Grover account.
+
+Grover keeps itself up to date: when a new version is downloaded it asks to restart (Restart Now,
+or Later: it updates the next time it opens). Then tap **Connect this Mac**, **Turn on texts**,
+and give **"Grover"** (the texts part inside the app) Full Disk Access in System Settings ›
+Privacy & Security.
+
+The dmg comes only with a release signed with Apple's Developer ID and notarized by Apple. Each
+release lists the SHA-256 of its files (`Grover-mac.dmg.sha256`, `Grover-mac.zip.sha256`) and,
+while this repository is public, their build provenance
+(`gh attestation verify Grover-mac.dmg -R GigaFlowAI/grover-desktop`).
+
+### From Terminal (developers, or a release with no dmg)
 
 ```sh
-gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh
+curl -fsSL https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/install.sh | sh
 ```
 
 ```text
-download Grover-mac.zip (latest release) ─► check its SHA-256
+download Grover-mac.zip (latest release, curl) ─► check its SHA-256
   ─► Apple-signed release: codesign --verify (one Apple team, app and texts part) ─► spctl: notarized ─► /Applications/Grover.app
   ─► release not signed by Apple: make "Grover Local" (first time only) ─► pin it in the texts part ─► sign inside out ─► codesign --verify ─► /Applications/Grover.app
 ```
 
 | Step              | What happens                                                                                                                                                                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Download          | `Grover-mac.zip` from this repository's latest [release](https://github.com/GigaFlowAI/grover-desktop/releases), with your GitHub login (`gh release download`), checked against its `Grover-mac.zip.sha256`.                                                     |
+| Download          | `Grover-mac.zip` from this repository's latest [release](https://github.com/GigaFlowAI/grover-desktop/releases) (or `--version vX.Y.Z`'s), with curl, checked against its `Grover-mac.zip.sha256`. No GitHub account needed.                                      |
 | Apple-signed      | A release signed with Apple's Developer ID is checked as it is: the app and its texts part signed by the same Apple team (`codesign --verify`), and notarized by Apple (`spctl`). Nothing is signed on your Mac.                                                  |
 | Not Apple-signed  | The first time only, a certificate that exists only on your Mac, "Grover Local", is made in your login keychain (macOS asks for your password once). Its hash is pinned in the texts part and the app is signed with it, inside out, and checked with `codesign`. |
 | Install           | Into `/Applications` (quit Grover first when updating). Nothing is opened, and you never type a password for Grover here: you sign in inside the app.                                                                                                             |
-| Update            | Run the same command again. The signer stays the same, so the Full Disk Access and Automation you gave "Grover" stay. An Apple-signed Grover is never replaced by a build that isn't.                                                                             |
+| Update            | An Apple-signed Grover updates itself. Otherwise run the same command again: the signer stays the same, so the Full Disk Access and Automation you gave "Grover" stay. An Apple-signed Grover is never replaced by a build that isn't.                            |
 | From Grover Local | The first Apple-signed install over a "Grover Local" one: the signer changes, so macOS forgets the old permissions. The installer resets them, removes "Grover Local", and tells you to give Full Disk Access and Automation again and turn texts back on.        |
-| Uninstall         | `gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' \| sh -s -- --uninstall`                                                                                                                                      |
+| Uninstall         | `curl -fsSL https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/install.sh \| sh -s -- --uninstall`                                                                                                                                             |
 
-Then open Grover, sign in with your Grover account, tap **Connect this Mac**, **Turn on texts**,
-and give **"Grover"** (the texts part inside the app) Full Disk Access in System Settings ›
-Privacy & Security. Texts need an Apple-signed release on recent macOS: macOS starts a login
-item only when it is signed by an Apple-issued Developer ID, so on a "Grover Local" install the
-texts part may not start.
-
-If it goes wrong: `command not found` with `{"message":"Not Found"…` means your GitHub account has
-no access to this repository; nothing happening at all means gh isn't logged in (`gh auth login`).
-To uninstall later without access, keep a copy now:
-`gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' > grover-install.sh`, then `sh grover-install.sh --uninstall`.
+Moving from a "Grover Local" install to an Apple-signed release: use the command, not the dmg; it
+cleans up the old signer's permissions and identity. Texts need an Apple-signed release on recent
+macOS: macOS starts a login item only when it is signed by an Apple-issued Developer ID, so on a
+"Grover Local" install the texts part may not start.
 
 ## Build and test
 
@@ -85,7 +101,8 @@ The `release` workflow does the same on a GitHub-hosted Mac for each release tag
 zip, its SHA-256 and `install.sh` as a GitHub Release. Once the repository variable `APPLE_TEAM_ID`
 is set, its `sign` job signs the app with that team's Developer ID (hardened runtime, inside out),
 notarizes it with Apple and staples the ticket (`apps/desktop/scripts/sign-release.cjs`), in the
-protected `release` environment that holds the certificate and the notary key; an unsigned build
+protected `release` environment (deployable only from release tags, with a required reviewer) that
+holds the certificate and the notary key; an unsigned build
 is then never published.
 
 ## Security

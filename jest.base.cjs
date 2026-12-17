@@ -16,12 +16,6 @@ module.exports = {
   moduleNameMapper: {
     '^@grover/device-protocol$': path.join(__dirname, 'packages/device-protocol/src/index.ts'),
     '^@grover/local-imessage$': path.join(__dirname, 'packages/local-imessage/src/index.ts'),
-    '^@grover/agent-session$': path.join(__dirname, 'packages/agent-session/src/index.ts'),
-    '^@grover/agent-session/testing$': path.join(
-      __dirname,
-      'packages/agent-session/src/testing.ts',
-    ),
-    '^@grover/session-host$': path.join(__dirname, 'packages/session-host/src/index.ts'),
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
 }

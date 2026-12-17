@@ -10,15 +10,9 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@grover/agent-session':
-        specifier: workspace:*
-        version: link:../../packages/agent-session
       '@grover/device-protocol':
         specifier: workspace:*
         version: link:../../packages/device-protocol
-      '@grover/session-host':
-        specifier: workspace:*
-        version: link:../../packages/session-host
       ws:
         specifier: ^8.22.0
         version: 8.23.2
@@ -57,28 +51,6 @@ importers:
       node-pty:
         specifier: 1.1.0
         version: 1.1.0
-
-  packages/agent-session:
-    dependencies:
-      zod:
-        specifier: ^4.4.3
-        version: 4.6.7
-    devDependencies:
-      '@types/jest':
-        specifier: ^29.5.0
-        version: 29.5.14
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.8
-      jest:
-        specifier: ^29.7.0
-        version: 29.7.0(@types/node@22.20.8)
-      ts-jest:
-        specifier: ^29.1.0
-        version: 29.4.15(@babel/core@7.29.20)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.20))(esbuild@0.28.2)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.20.8))(typescript@5.9.3)
-      typescript:
-        specifier: ^5.4.0
-        version: 5.9.3
 
   packages/device-protocol:
     dependencies:
@@ -123,37 +95,6 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      jest:
-        specifier: ^29.7.0
-        version: 29.7.0(@types/node@22.20.8)
-      ts-jest:
-        specifier: ^29.1.0
-        version: 29.4.15(@babel/core@7.29.20)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.20))(esbuild@0.28.2)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.20.8))(typescript@5.9.3)
-      typescript:
-        specifier: ^5.4.0
-        version: 5.9.3
-
-  packages/session-host:
-    dependencies:
-      '@grover/agent-session':
-        specifier: workspace:*
-        version: link:../agent-session
-      '@xterm/addon-serialize':
-        specifier: ^0.14.0
-        version: 0.14.0
-      '@xterm/headless':
-        specifier: ^6.0.0
-        version: 6.0.0
-      zod:
-        specifier: ^4.4.3
-        version: 4.6.7
-    devDependencies:
-      '@types/jest':
-        specifier: ^29.5.0
-        version: 29.5.14
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.8
       jest:
         specifier: ^29.7.0
         version: 29.7.0(@types/node@22.20.8)
@@ -660,12 +601,6 @@ packages:
   '@types/yargs@17.0.35':
     resolution: {integrity: sha512-qUHkeCyQFxMXg79wQfTtfndEC+N9ZZg76HJftDJp+qH2tV7Gj4OJi7l+PiWwJ+pWtW8GwSmqsDj/oymhrTWXjg==}
 
-  '@xterm/addon-serialize@0.14.0':
-    resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
-
-  '@xterm/headless@6.0.0':
-    resolution: {integrity: sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==}
-
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
     engines: {node: '>= 0.6'}
@@ -902,8 +837,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  electron-to-chromium@1.5.507:
-    resolution: {integrity: sha512-uR9fQz2A5gviIOJueAb53QLIG6TnKByiRDREx3qSw1lNNt1shbwkMd6Is4VvZiJMvSadFtIq4GjmvDpp5HaNbw==}
+  electron-to-chromium@1.5.508:
+    resolution: {integrity: sha512-DfBuqAC5g5yYB89ZFtyngJbzHHFyM2+P5llLo8NqgMxPAAtbCrZ5JMOu/Jb9Xc8iiXfymzyrz8j7xfM4Zj4JVA==}
 
   electron@45.7.0:
     resolution: {integrity: sha512-NLIUxheb2Q0rw7f046PrNmL/ZcS16PVq3baFNS2qBkfnvB6W2KQc6vYxaUlbmWHHlQI7zagLGajCxzaXRwCxxw==}
@@ -1136,8 +1071,8 @@ packages:
   is-arrayish@0.2.1:
     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
 
-  is-core-module@2.18.0:
-    resolution: {integrity: sha512-qyax9fgaKOEC4qK8WZn7Q4IcoZC9RC1O1fFxRcRTq/oMMkWT/uXpqpXa12kzWR409zAt1drYN9N9BO26UmBCmw==}
+  is-core-module@2.19.0:
+    resolution: {integrity: sha512-9RFA8t3DI4yJRmG7MC+rbUmT7pRwW+YdIUdHqSmXgsjNdFNRqqWmlZm8iVxqL6SvuGXFK+MUhGZVPa68KUbZHw==}
     engines: {node: '>= 0.4'}
 
   is-fullwidth-code-point@3.0.0:
@@ -2446,10 +2381,6 @@ snapshots:
     dependencies:
       '@types/yargs-parser': 21.0.3
 
-  '@xterm/addon-serialize@0.14.0': {}
-
-  '@xterm/headless@6.0.0': {}
-
   accepts@2.0.0:
     dependencies:
       mime-types: 3.0.2
@@ -2573,7 +2504,7 @@ snapshots:
     dependencies:
       baseline-browser-mapping: 2.11.44
       caniuse-lite: 1.0.30001834
-      electron-to-chromium: 1.5.507
+      electron-to-chromium: 1.5.508
       node-releases: 2.0.69
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
@@ -2696,7 +2627,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  electron-to-chromium@1.5.507: {}
+  electron-to-chromium@1.5.508: {}
 
   electron@45.7.0:
     dependencies:
@@ -2969,7 +2900,7 @@ snapshots:
 
   is-arrayish@0.2.1: {}
 
-  is-core-module@2.18.0:
+  is-core-module@2.19.0:
     dependencies:
       hasown: 2.0.4
 
@@ -3552,7 +3483,7 @@ snapshots:
   resolve@1.22.14:
     dependencies:
       es-errors: 1.3.0
-      is-core-module: 2.18.0
+      is-core-module: 2.19.0
       path-parse: 1.0.7
       supports-preserve-symlinks-flag: 1.0.0
 

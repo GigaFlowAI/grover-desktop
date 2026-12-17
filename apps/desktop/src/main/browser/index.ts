@@ -31,7 +31,7 @@ export const browserModule: DesktopModule = {
     const log = (code: string): void => deps.log(code)
     const store = createBrowserStore({ files: userDataFiles(app.getPath('userData')), log })
     // nothing is restored or answered until the page names its account (the shell binds
-    // `followPageAccount` to `session.account`).
+    // `followPageAccount` to `app.account`).
     const tabs: AccountTabs = createAccountTabs({
       tabs: createPersonTabs({
         views: electronPersonViews(() => window, log),

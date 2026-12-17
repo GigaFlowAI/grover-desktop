@@ -1,14 +1,14 @@
 #!/bin/sh
 # Grover desktop: install, update or uninstall Grover.app on your Mac from the command line
-# The repository is private: you need the
-# GitHub CLI (gh), logged in (`gh auth login`) as an account with access to it.
+# Most people download Grover-mac.dmg instead and drag Grover to
+# Applications; this is the Terminal way, for developers and for a release with no dmg.
 #
-#   gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh
-#   gh api repos/GigaFlowAI/grover-desktop/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh -s -- --uninstall
+#   curl -fsSL https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/install.sh | sh -s -- --uninstall
 #
 # What it does:
-#   1. downloads the prebuilt app (Grover-mac.zip) from this repository's latest GitHub Release,
-#      with your GitHub login (gh), and checks it against the release's SHA-256;
+#   1. downloads the prebuilt app (Grover-mac.zip) from this repository's latest GitHub Release
+#      (or --version's) with curl, and checks it against the release's SHA-256;
 #   2. an Apple-signed release: checks that the app and its texts part ("Grover", nested
 #      in the app) are signed by the same Apple Developer ID team, and that Gatekeeper calls the
 #      app notarized by Apple; nothing is signed on your Mac and no identity is made.
@@ -37,7 +37,7 @@
 #   --dry-run          with --uninstall: say what would be removed, remove nothing
 #
 # For this script's own tests only: GROVER_INSTALL_BASE (where Grover-mac.zip and its .sha256 are,
-# any URL curl reads, instead of the release through gh), GROVER_INSTALL_KEYCHAIN (a keychain to
+# any URL curl reads, instead of the release), GROVER_INSTALL_KEYCHAIN (a keychain to
 # keep the identity in; it is never trusted for code signing, so no password is asked),
 # GROVER_INSTALL_IDENTITY (its name) and GROVER_INSTALL_LIB=1 (define the functions, run nothing).
 set -eu
@@ -55,7 +55,7 @@ LOGIN_KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
 # app and texts part agree, or the "Grover Local" path.
 TEAM_PIN=""
 # The one command that installs, updates (and with --uninstall, removes) Grover.
-INSTALL_CMD="gh api repos/${REPO}/contents/install.sh -H 'Accept: application/vnd.github.raw' | sh"
+INSTALL_CMD="curl -fsSL https://github.com/${REPO}/releases/latest/download/install.sh | sh"
 
 say() { printf '%s\n' "grover: $*"; }
 fail() {
@@ -105,31 +105,29 @@ parse_args() {
   [ -n "$DIR" ] || fail "--dir can't be /"
 }
 
-# Which release: a given one, or the latest (through gh, as the person's GitHub login).
-release_label() { if [ -n "$VERSION" ]; then printf '%s\n' "$VERSION"; else printf 'the latest release\n'; fi; }
+# Which release: a given one, or the latest.
+release_label() { if [ -n "${VERSION:-}" ]; then printf '%s\n' "$VERSION"; else printf 'the latest release\n'; fi; }
 
-# 1. The zip and its .sha256 into $WORK: from GROVER_INSTALL_BASE (tests), else the private
-#    repository's release with the person's GitHub login. gh never reads this script's stdin.
-download_release() {
+# where the release's files are: GROVER_INSTALL_BASE (tests), else this public repository's
+# release, the one marked Latest or --version's (its files have the same names in every release).
+release_base() {
   if [ -n "${GROVER_INSTALL_BASE:-}" ]; then
-    base="${GROVER_INSTALL_BASE%/}"
-    say "downloading ${ZIP} from ${base}…"
-    curl -fsSL --retry 3 -o "${WORK}/${ZIP}" "${base}/${ZIP}" || fail "could not download ${base}/${ZIP}."
-    curl -fsSL --retry 3 -o "${WORK}/${ZIP}.sha256" "${base}/${ZIP}.sha256" ||
-      fail "could not download ${base}/${ZIP}.sha256."
-    return 0
+    printf '%s\n' "${GROVER_INSTALL_BASE%/}"
+  elif [ -n "${VERSION:-}" ]; then
+    printf '%s\n' "https://github.com/${REPO}/releases/download/${VERSION}"
+  else
+    printf '%s\n' "https://github.com/${REPO}/releases/latest/download"
   fi
-  command -v gh >/dev/null 2>&1 ||
-    fail "Grover downloads with the GitHub CLI: install it (brew install gh), run gh auth login, then run this again."
-  # A token for github.com (the active account's); `gh auth status` would also fail on another,
-  # stale account's token.
-  gh auth token --hostname github.com >/dev/null 2>&1 </dev/null ||
-    fail "log in to GitHub first: gh auth login (as an account with access to ${REPO}), then run this again."
-  say "downloading ${ZIP} from ${REPO}, $(release_label)…"
-  # shellcheck disable=SC2086 # VERSION is empty (the latest) or a checked vX.Y.Z tag.
-  gh release download ${VERSION} --repo "github.com/${REPO}" --pattern "$ZIP" --pattern "${ZIP}.sha256" \
-    --dir "$WORK" </dev/null ||
-    fail "could not download the release from ${REPO}. Does your GitHub account have access to it (gh auth status)?"
+}
+
+# 1. The zip and its .sha256 into $WORK, with curl (no GitHub login).
+download_release() {
+  base="$(release_base)"
+  say "downloading ${ZIP}, $(release_label)…"
+  curl -fsSL --retry 3 -o "${WORK}/${ZIP}" "${base}/${ZIP}" </dev/null ||
+    fail "could not download ${base}/${ZIP}."
+  curl -fsSL --retry 3 -o "${WORK}/${ZIP}.sha256" "${base}/${ZIP}.sha256" </dev/null ||
+    fail "could not download ${base}/${ZIP}.sha256."
 }
 
 # The SHA-1 of the first identity named $1 in `security find-identity` output (stdin), or nothing.
@@ -595,8 +593,7 @@ Install, update or uninstall the Grover desktop app (Grover.app) on this Mac.
   ${INSTALL_CMD}
   ${INSTALL_CMD} -s -- [options]
 
-  It downloads with the GitHub CLI (gh): log in first with gh auth login, as an account with
-  access to ${REPO} (a private repository).
+  It downloads the release from github.com/${REPO} with curl and checks its SHA-256.
 
   --uninstall         remove Grover, its texts login item, permissions, settings, Keychain items
                       and the "${IDENTITY}" signing identity

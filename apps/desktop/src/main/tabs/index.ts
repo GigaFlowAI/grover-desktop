@@ -44,7 +44,7 @@ export const tabsModule: DesktopModule = {
   register(deps) {
     const manager = new TabManager({ panes: electronPanes, host: lateHost, log: deps.log })
     // the host profile follows the account the page names (the shell binds
-    // `followWorkAccount` to `session.account`); a tab opens in it only after its wipe.
+    // `followWorkAccount` to `app.account`); a tab opens in it only after its wipe.
     const accounted = createAccountedTabs({
       tabs: manager,
       file: userDataAccountFile(app.getPath('userData')),

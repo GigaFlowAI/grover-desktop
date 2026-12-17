@@ -174,7 +174,7 @@ export function fakeBrowserFiles(text: string | null = null): FakeBrowserFiles {
   return f
 }
 
-/** made-up accounts, as `session.account` names them. */
+/** made-up accounts, as `app.account` names them. */
 export const DANA = 'p_dana'
 export const LEE = 'p_lee'
 

@@ -1,3 +1,4 @@
+/* eslint max-lines: ["error", { "max": 310, "skipBlankLines": true, "skipComments": true }] -- 2026-12-16: the device channel's one wiring file; pty@1's plan channel joins it */
 import { randomUUID } from 'node:crypto'
 import type { DeviceStatus, TabId, TabView } from '../../contracts/bridge'
 import type { Manifest } from '@grover/device-protocol'
@@ -15,6 +16,7 @@ import {
   type RpcFrame,
 } from '../../contracts/device'
 import type { TabsPort } from '../../contracts/tabs'
+import type { PlanChannel } from '../pty/pty-plan'
 import { createFrames, type Timers } from '../capture/frames'
 import type { Log } from '../compose'
 import { guardMessage, refusalFrame } from './capability-guard'
@@ -83,6 +85,8 @@ export interface Device {
   retryNow(): void
   /** a one-use code for a child device (the Messages part), for its PKCE challenge. */
   childPair(vendor: string, challenge: string): Promise<ChildPairResult>
+  /** `pty@1`'s launch: a grant's `pty.plan` ask and its answer, on this socket (protocol 1.4). */
+  planChannel(): PlanChannel
 }
 
 export { MANIFEST_MIN_MS } from './manifest-sender'
@@ -347,5 +351,6 @@ export function createDevice(env: DeviceEnv): Device {
     },
     retryNow: () => sock.retryNow(),
     childPair: (vendor, challenge) => childPairing.ask(vendor, challenge),
+    planChannel: () => sock.planChannel(),
   }
 }

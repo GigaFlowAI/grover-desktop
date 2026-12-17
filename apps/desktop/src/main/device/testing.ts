@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Manifest } from '@grover/device-protocol'
 import {
   fakeDeviceSocket,
+  type FakeDeviceSocketOptions,
   fakeTabs,
   type FakeDeviceSocket,
   type FakePage,
@@ -168,9 +169,12 @@ export interface Rig {
   close(): Promise<void>
 }
 
-export async function rig(over: Partial<DeviceEnv> = {}): Promise<Rig> {
+export async function rig(
+  over: Partial<DeviceEnv> = {},
+  sock: Pick<FakeDeviceSocketOptions, 'welcome' | 'plans'> = {},
+): Promise<Rig> {
   const api = fakeApi()
-  const socket = await fakeDeviceSocket({ http: api.http, accept: api.accept })
+  const socket = await fakeDeviceSocket({ http: api.http, accept: api.accept, ...sock })
   const tabs = fakeTabs({ [CART_URL]: CART })
   const secrets = memorySecrets()
   const device = createDevice({

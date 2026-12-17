@@ -33,12 +33,14 @@ import { createCanvasTab, type CanvasTab } from '../main/canvas/canvas-tab'
 import {
   browserHandlers,
   canvasHandlers,
-  sessionHandlers,
+  ptyHandlers,
   setupHandlers,
 } from '../main/shell/bridge-handlers'
-import { createSessionBridge, type SessionBridge } from '../main/session-host/session-bridge'
+import { createAppAccount, type AppAccount } from '../main/shell/app-account'
+import type { PtyBridge } from '../main/pty/pty-bridge'
+import { unsupportedPtyBridge } from '../main/pty/pty-unsupported'
 import { createSetup, type SetupPort } from '../main/setup/setup'
-import { browserApi, canvasApi, profileApi, sessionApi, setupApi } from '../preload/api'
+import { appApi, browserApi, canvasApi, profileApi, ptyApi, setupApi } from '../preload/api'
 import type { PersonTabs } from '../main/browser/person-tabs'
 import { fakePersonTabs } from './browser'
 import { fakeCanvasViews } from './canvas'
@@ -63,10 +65,10 @@ export interface FakeBridgeHostOptions {
   readonly profile?: ProfileBridge
   /** `canvas@1`. Default: a canvas tab over in-memory views. */
   readonly canvas?: CanvasTab
-  /** `session@1`. Default: no LocalHost (every session call answers `unsupported`). */
-  readonly sessions?: SessionBridge
   /** `browser@1`. Default: person tabs over in-memory views. */
   readonly browser?: PersonTabs
+  /** `pty@1`. Default: no PTYs here (every PTY call answers `unsupported`). */
+  readonly ptys?: PtyBridge
 }
 
 export interface FakeBridgeHost {
@@ -74,6 +76,8 @@ export interface FakeBridgeHost {
   readonly tabs: TabsPort
   readonly canvas: CanvasTab
   readonly browser: PersonTabs
+  /** The one account binding `app.account` sets. */
+  readonly account: AppAccount
   readonly handlers: Readonly<Record<ChannelName, IpcHandler>>
   /** The channels whose caller was refused, in order. */
   readonly refused: readonly ChannelName[]
@@ -111,8 +115,9 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
       views: fakeCanvasViews(),
       placement: { viewport: () => viewport, zoom: () => 1, offset: () => ({ x: 0, y: 0 }) },
     })
-  const sessions = o.sessions ?? createSessionBridge({ host: null, origin })
   const browser = o.browser ?? fakePersonTabs()
+  const ptys = o.ptys ?? unsupportedPtyBridge()
+  const account = createAppAccount([ptys])
   let shownId: TabId | null = null
   const refused: ChannelName[] = []
   const mainFrame: IpcSender = { url: `${origin}/canvas`, isMainFrame: true }
@@ -165,8 +170,8 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     make(BRIDGE_CHANNELS.profileClear, async ({ site }) => (await profile.clear(site), null)),
     ...setupHandlers(setup, make),
     ...canvasHandlers(canvas, make),
-    ...sessionHandlers(sessions, make),
     ...browserHandlers(browser, make),
+    ...ptyHandlers(ptys, account, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const invoke: FakeBridgeHost['invoke'] = (channel, raw, sender = mainFrame) => {
@@ -222,18 +227,21 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
           return () => undefined
         return canvas.onSend((sent) => fn(sent))
       }),
-      // the byte stream also goes only to the app's main view.
-      session: sessionApi(call, (channel, fn) => {
-        if (!allowMainFrameOf(origin)(sender) || channel !== BRIDGE_EVENTS.sessionData.channel)
-          return () => undefined
-        return sessions.onData((data) => fn(data))
-      }),
       // the person-tab list also goes only to the app's main view.
       browser: browserApi(call, (channel, fn) => {
         if (!allowMainFrameOf(origin)(sender) || channel !== BRIDGE_EVENTS.browserChanged.channel)
           return () => undefined
         return browser.onChange((e) => fn(e))
       }),
+      // pty@1's events also go only to the app's main view.
+      pty: ptyApi(call, (channel, fn) => {
+        if (!allowMainFrameOf(origin)(sender)) return () => undefined
+        if (channel === BRIDGE_EVENTS.ptyData.channel) return ptys.onData((d) => fn(d))
+        if (channel === BRIDGE_EVENTS.ptyExit.channel) return ptys.onExit((e) => fn(e))
+        if (channel === BRIDGE_EVENTS.ptySignal.channel) return ptys.onSignal((x) => fn(x))
+        return () => undefined
+      }),
+      app: appApi(call),
     }
   }
 
@@ -242,6 +250,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     tabs,
     canvas,
     browser,
+    account,
     handlers,
     refused,
     mainFrame,
