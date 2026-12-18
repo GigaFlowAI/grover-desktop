@@ -27,6 +27,7 @@ import type { PersonTabs } from '../browser/person-tabs'
 import type { CanvasTab } from '../canvas/canvas-tab'
 import { createActivity } from '../device/view/activity'
 import type { ProfileBridge } from '../device/view/profile-bridge'
+import type { ClaudeCode } from '../pty/claude-code'
 import type { PtyBridge } from '../pty/pty-bridge'
 import { unsupportedPtyBridge } from '../pty/pty-unsupported'
 import type { SetupPort, TextsSetup } from '../setup/setup'
@@ -57,6 +58,8 @@ export interface BridgeEnv {
   readonly browser?: PersonTabs
   /** `pty@1`; absent, every PTY call answers `unsupported`. */
   readonly ptys?: PtyBridge
+  /** `setup.claude`; absent, its calls answer `unsupported`. */
+  readonly claude?: ClaudeCode | null
   readonly log?: IpcLog
   readonly now?: () => number
 }
@@ -148,6 +151,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     make(BRIDGE_CHANNELS.profileList, () => env.profile.list()),
     make(BRIDGE_CHANNELS.profileClear, async ({ site }) => (await env.profile.clear(site), null)),
     ...setupHandlers(env.setup, make),
+    ...claudeHandlers(env.claude ?? null, make),
     ...canvasHandlers(env.canvas, make),
     ...browserHandlers(env.browser ?? null, make),
     ...ptyHandlers(ptys, account, make),
@@ -270,5 +274,25 @@ export function setupHandlers(setup: SetupPort, make: Make): Array<[ChannelName,
     make(C.setupTextsPause, ({ on }) => texts(async (t) => (await t.pause(on), null))),
     make(C.setupTextsShowExclusions, () => texts(async (t) => (await t.showExclusions(), null))),
     make(C.setupTextsCheckAutomation, () => texts(async (t) => (await t.checkAutomation(), null))),
+  ]
+}
+
+/**
+ * `setup.claude`, Claude Code on this computer, behind the main view's top
+ * frame like every setup call (`make` checks the sender, zod both ways). The pty module's finder
+ * decides; with none, every call answers `unsupported`. Shared with `fakeBridgeHost`.
+ */
+export function claudeHandlers(
+  claude: ClaudeCode | null,
+  make: Make,
+): Array<[ChannelName, IpcHandler]> {
+  const c = <R>(fn: (x: ClaudeCode) => Promise<R>): Promise<R | { code: 'unsupported' }> =>
+    claude ? fn(claude) : Promise.resolve({ code: 'unsupported' as const })
+  const C = BRIDGE_CHANNELS
+  return [
+    make(C.setupClaudeStatus, () => c((x) => x.status())),
+    make(C.setupClaudeCheck, () => c((x) => x.check())),
+    make(C.setupClaudeUse, ({ path }) => c((x) => x.use(path))),
+    make(C.setupClaudeChoose, () => c((x) => x.choose())),
   ]
 }

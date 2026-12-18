@@ -11,6 +11,7 @@ import { deviceModule } from './device'
 import { updatesModule } from './updates/updates'
 import { ptyModule } from './pty/module'
 import type { PtyBridge } from './pty/pty-bridge'
+import type { ClaudeCode } from './pty/claude-code'
 import type { PlanChannel } from './pty/pty-plan'
 
 // the one place the main process is wired. `MODULES` is the
@@ -39,6 +40,8 @@ export interface PortMap {
   ptys: PtyBridge
   /** `pty@1`'s launch: a grant redeemed for its plan over the device socket. */
   ptyPlans: PlanChannel
+  /** Claude Code on this computer, found in setup and remembered (`setup.claude`). */
+  claudeCode: ClaudeCode
 }
 
 /** The app menu's slot for provider items (the texts items live in the app's menu). */
@@ -66,6 +69,12 @@ export type Log = (
 export interface Deps {
   /** The web app's origin: the only origin allowed to call the bridge. */
   readonly origin: string
+  /**
+   * the desktop's `user-agent`, `Grover-Desktop/<version> (<platform>)`, sent on every
+   * request its main process makes to Grover (`user-agent.ts`). Named `identity` here: the shell's
+   * parity spec refuses the word for the main view's own user agent, which stays Chromium's.
+   */
+  readonly identity: string
   readonly log: Log
   readonly ports: Ports
 }
@@ -98,7 +107,7 @@ export const MODULES: readonly DesktopModule[] = [
   //
   browserModule, // a person's own browser tabs, not on TabsPort (provides 'browser')
   //
-  ptyModule, // pty@1: a PTY per launch grant, one utilityProcess each (provides 'ptys')
+  ptyModule, // pty@1: a PTY per launch grant, one utilityProcess each (provides 'ptys', 'claudeCode')
   //
   shellModule, // the window, the main view, the bridge (provides 'menu', 'mainView')
   //

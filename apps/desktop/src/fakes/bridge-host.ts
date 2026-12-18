@@ -35,8 +35,10 @@ import {
   canvasHandlers,
   ptyHandlers,
   setupHandlers,
+  claudeHandlers,
 } from '../main/shell/bridge-handlers'
 import { createAppAccount, type AppAccount } from '../main/shell/app-account'
+import type { ClaudeCode } from '../main/pty/claude-code'
 import type { PtyBridge } from '../main/pty/pty-bridge'
 import { unsupportedPtyBridge } from '../main/pty/pty-unsupported'
 import { createSetup, type SetupPort } from '../main/setup/setup'
@@ -69,6 +71,8 @@ export interface FakeBridgeHostOptions {
   readonly browser?: PersonTabs
   /** `pty@1`. Default: no PTYs here (every PTY call answers `unsupported`). */
   readonly ptys?: PtyBridge
+  /** `setup.claude`. Default: none here (every call answers `unsupported`). */
+  readonly claude?: ClaudeCode
 }
 
 export interface FakeBridgeHost {
@@ -169,6 +173,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     make(BRIDGE_CHANNELS.profileList, () => profile.list()),
     make(BRIDGE_CHANNELS.profileClear, async ({ site }) => (await profile.clear(site), null)),
     ...setupHandlers(setup, make),
+    ...claudeHandlers(o.claude ?? null, make),
     ...canvasHandlers(canvas, make),
     ...browserHandlers(browser, make),
     ...ptyHandlers(ptys, account, make),

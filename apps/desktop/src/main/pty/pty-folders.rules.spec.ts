@@ -227,6 +227,7 @@ describe('quitting kills every PTY, at the quit itself', () => {
     const mod = createPtyModule({ launcher, allowList: fakeAllowList({ claude: '/bin/claude' }) })
     const stop = await mod.register({
       origin: 'https://app.example.test',
+      identity: 'Grover-Desktop/0.0.0 (linux)',
       log: () => undefined,
       ports,
     })
@@ -283,7 +284,12 @@ describe('quitting kills every PTY, at the quit itself', () => {
       },
     }
     const running = await compose(
-      { origin: 'https://grover.example.test', log: () => undefined, ports: createPorts() },
+      {
+        origin: 'https://grover.example.test',
+        identity: 'Grover-Desktop/0.0.0 (linux)',
+        log: () => undefined,
+        ports: createPorts(),
+      },
       names.map((n) => (n === 'pty' ? pty : slow(n))),
     )
     const t0 = Date.now()
@@ -295,10 +301,56 @@ describe('quitting kills every PTY, at the quit itself', () => {
     expect((at[0] ?? Infinity) - t0).toBeLessThan(100)
   })
 
+  it('a crash leaves the running PTY’s session folder; the next launch’s sweep deletes it', async () => {
+    const register = (ports: ReturnType<typeof createPorts>) =>
+      createPtyModule({
+        launcher: stubLauncher(),
+        allowList: fakeAllowList({ claude: '/bin/claude' }),
+      }).register({
+        origin: 'https://app.example.test',
+        identity: 'Grover-Desktop/0.0.0 (linux)',
+        log: () => undefined,
+        ports,
+      })
+    const stops: Awaited<ReturnType<typeof register>>[] = []
+    try {
+      const before = createPorts()
+      stops.push(await register(before))
+      let answer: (f: unknown) => void = () => undefined
+      before.provide('ptyPlans', {
+        ready: () => true,
+        send(f) {
+          queueMicrotask(() => answer({ type: 'pty.plan', rid: f.rid, plan: planFor() }))
+          return true
+        },
+        onAnswer(fn) {
+          answer = fn
+          return () => undefined
+        },
+      })
+      const ptys = before.need('ptys')
+      await ptys.account('acct-luis')
+      const r = await ptys.spawn(GRANT, SIZE)
+      if (!('ok' in r) || !r.ok) throw new Error(`not spawned: ${JSON.stringify(r)}`)
+      const folder = join(app.getPath('userData'), 'agent-ptys', r.ptyId)
+      expect(ptys.liveIds()).toEqual([r.ptyId])
+      expect(existsSync(folder)).toBe(true)
+
+      // The app dies while Luis's PTY runs: no quit, no stop, so nothing tidies its folder. The
+      // next launch's sweep deletes it. (The row's half, the page's sweep with nothing held ending
+      // the row and revoking its token, is `mcp-session-token.pglite.spec.ts`.)
+      stops.push(await register(createPorts()))
+      expect(existsSync(folder)).toBe(false)
+    } finally {
+      for (const stop of stops) if (typeof stop === 'function') await stop()
+    }
+  })
+
   it('a quit that was cancelled and comes again kills again', async () => {
     const ports = createPorts()
     const stop = await createPtyModule({ launcher: stubLauncher() }).register({
       origin: 'https://app.example.test',
+      identity: 'Grover-Desktop/0.0.0 (linux)',
       log: () => undefined,
       ports,
     })

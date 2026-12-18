@@ -2,6 +2,7 @@ import { BRIDGE_CHANNELS, BRIDGE_EVENTS, BRIDGE_VERSION } from '../contracts/bri
 import type { ChannelName } from '../contracts/ipc'
 import { fakeBridgeHost } from '../fakes'
 import { bridgeUnderTest, planFor, type BridgeUnderTest } from '../main/pty/testing'
+import { createClaudeCode, memoryClaudeStore } from '../main/pty/claude-code'
 import { buildApi, exposesBridge, parseSetupAreas, type PreloadIo } from './api'
 
 // the page's `window.groverDesktop`, over the shell's own handlers.
@@ -122,16 +123,16 @@ describe('setup on the page follows what the providers brought', () => {
     subscribe: () => () => undefined,
   })
 
-  it('without texts the page sees status, pair and signIn only', async () => {
+  it('without texts the page sees status, pair, signIn and Claude Code’s setup only', async () => {
     const d = buildApi(io(), { shell: '1.2.3', platform: 'linux' })
-    expect(Object.keys(d.setup).sort()).toEqual(['pair', 'signIn', 'status'])
+    expect(Object.keys(d.setup).sort()).toEqual(['claude', 'pair', 'signIn', 'status'])
     await expect(d.setup.status()).resolves.toEqual({ paired: false })
   })
 
   it('with texts it sees openSettings, startDrag and the texts calls', () => {
     const d = buildApi(io(), { shell: '1.2.3', platform: 'darwin', setupAreas: ['texts'] })
     expect(Object.keys(d.setup).sort()).toEqual(
-      ['openSettings', 'pair', 'signIn', 'startDrag', 'status', 'texts'].sort(),
+      ['claude', 'openSettings', 'pair', 'signIn', 'startDrag', 'status', 'texts'].sort(),
     )
     expect(Object.keys(d.setup.texts ?? {}).sort()).toEqual(
       ['checkAutomation', 'disable', 'enable', 'pause', 'showExclusions'].sort(),
@@ -152,6 +153,44 @@ describe('setup on the page follows what the providers brought', () => {
     )
     await expect(d.setup.status()).rejects.toEqual({ code: 'origin' })
     await expect(api().api.setup.pair('')).rejects.toEqual({ code: 'invalid' })
+  })
+})
+
+describe('window.groverDesktop.setup.claude, end to end through the bridge', () => {
+  const file = '/Users/avery/.local/bin/claude'
+  const claude = () =>
+    createClaudeCode({
+      store: memoryClaudeStore(),
+      pick: () => Promise.resolve(null),
+      base: { HOME: '/Users/avery', PATH: '/usr/bin' },
+      run: (f) =>
+        Promise.resolve(
+          f === file ? { code: 0, stdout: '2.0.14 (Claude Code)' } : { code: 127, stdout: '' },
+        ),
+      runs: (f) => f === file,
+    })
+
+  it('status, check, use and choose answer through the main view’s top frame only', async () => {
+    const h = fakeBridgeHost({ claude: claude() })
+    const d = h.desktop()
+    await expect(d.setup.claude?.status()).resolves.toEqual({ state: 'not_set_up' })
+    await expect(d.setup.claude?.check()).resolves.toEqual({
+      ok: true,
+      status: { state: 'set', path: file, version: '2.0.14' },
+    })
+    await expect(d.setup.claude?.use('/Users/avery/other/claude')).resolves.toEqual({
+      ok: false,
+      why: 'not_found',
+    })
+    await expect(d.setup.claude?.choose()).resolves.toEqual({ ok: false, why: 'cancelled' })
+    await expect(h.desktop(h.iframe).setup.claude?.status()).rejects.toEqual({ code: 'origin' })
+    await expect(d.setup.claude?.use('')).rejects.toEqual({ code: 'invalid' })
+  })
+
+  it('a shell without the finder answers unsupported', async () => {
+    await expect(fakeBridgeHost().desktop().setup.claude?.status()).rejects.toEqual({
+      code: 'unsupported',
+    })
   })
 })
 

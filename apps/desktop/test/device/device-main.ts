@@ -3,6 +3,7 @@ import { fakeTabs } from '../../src/fakes'
 import { compose, type DesktopModule } from '../../src/main/compose'
 import { createCapabilitiesModule } from '../../src/main/capabilities'
 import { createDeviceModule, currentDevice } from '../../src/main/device/module'
+import { desktopUserAgent } from '../../src/main/user-agent'
 // eslint-disable-next-line local-rules/cross-domain-barrel -- an e2e is a test; the rule only knows *.spec.ts
 import { CART, CART_URL } from '../../src/main/device/testing'
 
@@ -33,6 +34,7 @@ void app.whenReady().then(async () => {
   await compose(
     {
       origin: process.env['GROVER_ORIGIN'] ?? '',
+      identity: desktopUserAgent('0.0.0', 'linux'),
       log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
       ports: createPorts(),
     },

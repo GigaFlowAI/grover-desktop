@@ -45,6 +45,7 @@ export function createDeviceModule(
           return { status: res.status, json: () => res.json() }
         },
         apiBase: `${deps.origin}/api/v1`,
+        userAgent: deps.identity,
         version: app.getVersion(),
         platform,
         osVersion: release().slice(0, 40),

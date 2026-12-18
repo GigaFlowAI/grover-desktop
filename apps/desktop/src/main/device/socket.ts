@@ -13,6 +13,7 @@ import type { Timers } from '../capture/frames'
 import { realTimers } from '../capture/frames'
 import type { Log } from '../compose'
 import { RefusedError, type Tokens } from './tokens'
+import { identityHeaders } from '../user-agent'
 
 // the one outbound `wss` connection to the API's
 // local-connector socket. It only dials out: nothing listens. The first frame is `hello` (protocol,
@@ -40,6 +41,11 @@ export type SocketState = 'idle' | 'connecting' | 'open' | 'backoff' | 'reconnec
 
 export interface SocketDeps {
   readonly url: string
+  /**
+   * the desktop's name on the upgrade request. `ws` sends no `user-agent` of its own, and
+   * the API's edge refuses a request without one.
+   */
+  readonly userAgent: string
   readonly tokens: Tokens
   readonly hello: () => HelloFrame
   /** A frame from the API (an `rpc` request or notification), with the generation it arrived on. */
@@ -159,7 +165,7 @@ export function createDeviceSocket(d: SocketDeps): DeviceSocket {
     const mine = ++generation
     features = []
     const sock = new WebSocket(d.url, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, ...identityHeaders(d.userAgent) },
       maxPayload: LOCAL_FRAME_MAX,
       perMessageDeflate: false,
     })

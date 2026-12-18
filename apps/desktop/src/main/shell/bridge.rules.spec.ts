@@ -294,9 +294,13 @@ const PROVIDER_KEYS = SETUP_KEYS.filter((k) =>
 )
 
 describe('setup@1', () => {
-  it('status, pair, signIn, openSettings, startDrag and the texts calls, each under setup@1', () => {
+  it('status, pair, signIn, openSettings, startDrag, the texts calls and Claude Code’s, each under setup@1', () => {
     expect(SETUP_KEYS.map((k) => BRIDGE_CHANNELS[k].channel).sort()).toEqual(
       [
+        'grover:setup.claudeCheck@1',
+        'grover:setup.claudeChoose@1',
+        'grover:setup.claudeStatus@1',
+        'grover:setup.claudeUse@1',
         'grover:setup.status@1',
         'grover:setup.pair@1',
         'grover:setup.signIn@1',
@@ -309,8 +313,11 @@ describe('setup@1', () => {
         'grover:setup.textsCheckAutomation@1',
       ].sort(),
     )
+    // Claude Code's calls come from the pty module, never a capability provider.
     expect(PROVIDER_KEYS.sort()).toEqual(
-      SETUP_KEYS.filter((k) => !['setupStatus', 'setupPair', 'setupSignIn'].includes(k)).sort(),
+      SETUP_KEYS.filter(
+        (k) => !['setupStatus', 'setupPair', 'setupSignIn'].includes(k) && !/Claude/.test(k),
+      ).sort(),
     )
   })
 

@@ -45,6 +45,8 @@ export interface DeviceEnv {
   readonly fetch: Fetch
   /** `https://<host>/api/v1`: pairing and refresh are here, the socket is at `/local/socket`. */
   readonly apiBase: string
+  /** what the desktop calls itself on each request and the socket (`user-agent.ts`). */
+  readonly userAgent: string
   /** The shell's version, `x.y.z`. */
   readonly version: string
   readonly platform: 'macos' | 'windows' | 'linux'
@@ -95,11 +97,12 @@ export { socketUrl } from './socket'
 
 export function createDevice(env: DeviceEnv): Device {
   const { tabs, log } = env
-  const tokens = createTokens({ secrets: env.secrets, fetch: env.fetch, apiBase: env.apiBase, log })
+  // every request to the API carries the desktop's name.
+  const api = { fetch: env.fetch, apiBase: env.apiBase, userAgent: env.userAgent }
+  const tokens = createTokens({ ...api, secrets: env.secrets, log })
   const pairing = createPairing({
+    ...api,
     tokens,
-    fetch: env.fetch,
-    apiBase: env.apiBase,
     log,
     device: {
       name: env.deviceName,
@@ -125,6 +128,7 @@ export function createDevice(env: DeviceEnv): Device {
 
   const sock = createDeviceSocket({
     url: socketUrl(env.apiBase),
+    userAgent: env.userAgent,
     tokens,
     log,
     ...(env.timers ? { timers: env.timers } : {}),
@@ -178,7 +182,7 @@ export function createDevice(env: DeviceEnv): Device {
   })
   const manifestChanged = (): void => manifests.changed()
   let stopManifest: (() => void) | null = null
-  const childPairing = createChildPair({ tokens, fetch: env.fetch, apiBase: env.apiBase, log })
+  const childPairing = createChildPair({ ...api, tokens, log })
 
   const frames = createFrames({
     tabs,

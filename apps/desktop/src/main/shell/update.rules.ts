@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { identityHeaders } from '../user-agent'
 
 // the kill switch. `<origin>/desktop/min-version.json` may say
 // `{ "min": "1.2.0" }`; a shell below it shows "Update Grover" and stops answering tab tools. A file
@@ -35,14 +36,18 @@ export interface MinVersionResponse {
   text(): Promise<string>
 }
 
-/** Fetches and decides; any failure at all is "not required". */
+/**
+ * Fetches and decides; any failure at all is "not required". The request names the desktop
+ * the API's edge refuses one with no `user-agent`.
+ */
 export async function checkUpdateRequired(
   shell: string,
   origin: string,
-  get: (url: string) => Promise<MinVersionResponse>,
+  identity: string,
+  get: (url: string, headers: Record<string, string>) => Promise<MinVersionResponse>,
 ): Promise<boolean> {
   try {
-    const res = await get(`${origin}/desktop/min-version.json`)
+    const res = await get(`${origin}/desktop/min-version.json`, identityHeaders(identity))
     if (res.status !== 200) return false
     return updateRequired(shell, parseMinVersion(await res.text()))
   } catch {

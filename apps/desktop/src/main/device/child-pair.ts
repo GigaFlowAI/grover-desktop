@@ -1,5 +1,6 @@
 import { childPairAnswerSchema, childPairInputSchema } from '@grover/device-protocol'
 import type { Log } from '../compose'
+import { identityHeaders } from '../user-agent'
 import type { Fetch, Tokens } from './tokens'
 
 // one pairing. The person signs in to the
@@ -20,6 +21,8 @@ export function createChildPair(d: {
   readonly tokens: Tokens
   readonly fetch: Fetch
   readonly apiBase: string
+  /** the desktop's name, sent on the ask. */
+  readonly userAgent: string
   readonly log: Log
 }): ChildPair {
   return {
@@ -31,7 +34,11 @@ export function createChildPair(d: {
         const token = await d.tokens.accessToken()
         const res = await d.fetch(`${d.apiBase}/local/devices/child-pair`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${token}`,
+            ...identityHeaders(d.userAgent),
+          },
           body: JSON.stringify(body.data),
         })
         if (res.status !== 200 && res.status !== 201) {

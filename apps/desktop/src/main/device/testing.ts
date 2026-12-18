@@ -16,6 +16,8 @@ import type { Fetch, SecretStore } from './tokens'
 // `fakeDeviceSocket` that plays the socket; `rig` is a whole device against both.
 
 export const CODE = 'ABCD2345'
+/** the name a rig's desktop calls itself. */
+export const TEST_USER_AGENT = 'Grover-Desktop/0.1.0 (linux)'
 export const VERIFIER = 'v'.repeat(43)
 export const PAIR_LINK = `grover://pair?code=${CODE}&verifier=${VERIFIER}&host=ignored.example`
 
@@ -35,6 +37,8 @@ export interface FakeApi {
   readonly accept: (req: IncomingMessage) => boolean
   readonly redeemed: { code: string; codeVerifier: string; device: unknown }[]
   readonly refreshes: string[]
+  /** each request's path and the `user-agent` it carried (none: empty). */
+  readonly userAgents: { path: string; userAgent: string }[]
   /** each child-pair ask, with the bearer it carried. */
   readonly childPairs: { vendor: string; challenge: string; authorization: string }[]
   /** Refuse every refresh from now on (the device ended on the API). */
@@ -53,6 +57,7 @@ export function fakeApi(): FakeApi {
   const redeemed: FakeApi['redeemed'] = []
   const refreshes: string[] = []
   const childPairs: FakeApi['childPairs'] = []
+  const userAgents: FakeApi['userAgents'] = []
   const mint = (): { accessToken: string; accessExpiresAt: string; refreshToken: string } => {
     n++
     access = `access-${n}`
@@ -75,12 +80,14 @@ export function fakeApi(): FakeApi {
     redeemed,
     refreshes,
     childPairs,
+    userAgents,
     endDevice: () => void (ended = true),
     expireAccess: () => void (access = 'stale'),
     accept: (req) => req.headers.authorization === `Bearer ${access}`,
     http(req, res) {
       const path = new URL(req.url ?? '/', 'http://x').pathname
       if (req.method !== 'POST') return false
+      userAgents.push({ path, userAgent: req.headers['user-agent'] ?? '' })
       if (path === '/api/v1/local/pair') {
         void body(req).then((b) => {
           redeemed.push({
@@ -182,6 +189,7 @@ export async function rig(
     secrets,
     fetch: nodeFetch,
     apiBase: `${socket.httpUrl}/api/v1`,
+    userAgent: TEST_USER_AGENT,
     version: '0.1.0',
     platform: 'linux',
     osVersion: '6.1.0',

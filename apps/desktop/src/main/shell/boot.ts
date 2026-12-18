@@ -3,6 +3,8 @@ import { compose, createPorts, type DesktopModule } from '../compose'
 import { log } from './log'
 import { BUILD } from './build-flavour'
 import { resolveOrigin } from './origins.rules'
+import { currentPlatform } from '../../platform'
+import { desktopUserAgent } from '../user-agent'
 
 // starts the app. The sandbox is on before `ready`, one
 // instance holds the lock, and the modules register in list order and stop before it quits.
@@ -19,6 +21,7 @@ export async function startDesktop(modules: readonly DesktopModule[]): Promise<v
   const running = await compose(
     {
       origin,
+      identity: desktopUserAgent(app.getVersion(), currentPlatform()),
       log: (event, fields) => {
         const n = fields?.['n']
         log(event, typeof n === 'number' ? n : undefined)

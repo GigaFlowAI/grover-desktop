@@ -43,6 +43,7 @@ describe('the bundle script', () => {
 describe('compose.ts is the one list of modules', () => {
   const deps = () => ({
     origin: 'https://app.example.test',
+    identity: 'Grover-Desktop/0.0.0 (linux)',
     log: () => undefined,
     ports: createPorts(),
   })
@@ -112,7 +113,12 @@ describe('compose.ts is the one list of modules', () => {
 })
 
 describe('compose rolls back and stops once', () => {
-  const deps = { origin: 'https://app.example.test', log: () => undefined, ports: createPorts() }
+  const deps = {
+    origin: 'https://app.example.test',
+    identity: 'Grover-Desktop/0.0.0 (linux)',
+    log: () => undefined,
+    ports: createPorts(),
+  }
   it('a module that throws stops the ones before it', async () => {
     const order: string[] = []
     const ok: DesktopModule = { name: 'a', register: () => () => void order.push('-a') }

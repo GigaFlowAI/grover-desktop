@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Log } from '../compose'
+import { identityHeaders } from '../user-agent'
 
 // the device's tokens. The refresh token lives only in the
 // OS key store (`SecretStore`, backed by Electron's `safeStorage`), never in a plain file, a log or
@@ -46,6 +47,8 @@ export interface TokensDeps {
   readonly fetch: Fetch
   /** `https://<host>/api/v1` */
   readonly apiBase: string
+  /** the desktop's name, sent on the refresh. */
+  readonly userAgent: string
   readonly now?: () => number
   readonly log: Log
 }
@@ -86,7 +89,7 @@ export function createTokens(d: TokensDeps): Tokens {
     if (!saved) throw new RefusedError()
     const res = await d.fetch(`${d.apiBase}/local/token`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...identityHeaders(d.userAgent) },
       body: JSON.stringify({ deviceId: saved.deviceId, refreshToken: saved.refreshToken }),
     })
     if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {

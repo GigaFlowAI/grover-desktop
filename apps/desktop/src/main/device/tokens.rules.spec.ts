@@ -1,5 +1,5 @@
 import { createTokens, RefusedError } from './tokens'
-import { memorySecrets, rig, type Rig } from './testing'
+import { TEST_USER_AGENT, memorySecrets, rig, type Rig } from './testing'
 import { safeStorageSecret, type FilesLike, type SafeStorageLike } from './safe-store'
 
 let r: Rig | undefined
@@ -74,6 +74,7 @@ describe('the refresh token is only in safeStorage', () => {
       secrets,
       log: () => undefined,
       apiBase: 'http://x/api/v1',
+      userAgent: TEST_USER_AGENT,
       fetch: async () => {
         calls++
         await new Promise((res) => setTimeout(res, 20))
@@ -102,6 +103,7 @@ describe('the refresh token is only in safeStorage', () => {
       secrets,
       log: () => undefined,
       apiBase: 'http://x/api/v1',
+      userAgent: TEST_USER_AGENT,
       fetch: () => Promise.resolve({ status: 503, json: () => Promise.resolve({}) }),
     })
     await t.load()
@@ -113,7 +115,13 @@ describe('the refresh token is only in safeStorage', () => {
   it('an unreadable secret is dropped, never guessed', async () => {
     const secrets = memorySecrets()
     await secrets.set('garbage')
-    const t = createTokens({ secrets, log: () => undefined, apiBase: 'x', fetch: jest.fn() })
+    const t = createTokens({
+      secrets,
+      log: () => undefined,
+      apiBase: 'x',
+      userAgent: TEST_USER_AGENT,
+      fetch: jest.fn(),
+    })
     await t.load()
     expect(t.state()).toBe('unpaired')
     expect(secrets.value).toBeNull()

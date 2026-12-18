@@ -34,10 +34,15 @@ export const ptyBinarySchema = z.string().regex(/^[a-z][a-z0-9._-]{0,63}$/)
 /** A launch grant as the page holds it (the protocol's shape); only the API reads it. */
 export const ptyGrantArgSchema = ptyGrantSchema
 
-/** What `probe` answers: whether the binary runs here, and its version when it printed one. */
+/**
+ * What `probe` answers: whether the binary runs here, and its version when it printed one.
+ * `needsSetup` (bridge 2.1.0): not found because setup has remembered no path for it yet
+ * (Claude Code before its setup step); the page shows "not set up" and a way to the step.
+ */
 export const ptyProbeSchema = z.strictObject({
   found: z.boolean(),
   version: z.string().min(1).max(40).exactOptional(),
+  needsSetup: z.literal(true).exactOptional(),
 })
 export type PtyProbe = z.infer<typeof ptyProbeSchema>
 
@@ -122,7 +127,7 @@ export type AppAccountArgs = z.infer<typeof appAccountArgsSchema>
  * `not_found`.
  */
 export interface PtyApi {
-  probe(binary: string): Promise<{ found: boolean; version?: string }>
+  probe(binary: string): Promise<{ found: boolean; version?: string; needsSetup?: true }>
   spawn(grant: string, size: PtySize): Promise<PtySpawned>
   attach(ptyId: string): Promise<{ tail: Uint8Array }>
   write(ptyId: string, bytes: Uint8Array): Promise<void>

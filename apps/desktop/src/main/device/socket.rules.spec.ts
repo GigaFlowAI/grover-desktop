@@ -1,6 +1,7 @@
 import { PROTOCOL } from '@grover/device-protocol'
 import { backoffMs } from './socket'
-import { rig, type Rig } from './testing'
+import { TEST_USER_AGENT, rig, type Rig } from './testing'
+import { desktopUserAgent } from '../user-agent'
 
 let r: Rig | undefined
 afterEach(async () => {
@@ -104,5 +105,36 @@ describe('dials out only, hello, backoff', () => {
     await until(() => r!.api.refreshes.length > 0 && r!.socket.hellos.length === 2, 5000)
     expect(r.api.refreshes).toEqual(['refresh-1'])
     expect(r.secrets.value).toContain('refresh-2')
+  })
+})
+
+describe('every request the desktop makes names it', () => {
+  it('the string is Grover-Desktop/<version> (<platform>)', () => {
+    expect(desktopUserAgent('0.2.1', 'macos')).toBe('Grover-Desktop/0.2.1 (macos)')
+    expect(TEST_USER_AGENT).toBe(desktopUserAgent('0.1.0', 'linux'))
+  })
+
+  it('pairing, the refresh, the child pairing and the socket upgrade all carry it', async () => {
+    r = await rig()
+    await r.pair()
+    // The socket's upgrade request (Node's ws sends no user-agent of its own).
+    expect(r.socket.upgrades[0]?.headers['user-agent']).toBe(TEST_USER_AGENT)
+    // A refused token: the refresh, then a second upgrade.
+    r.api.expireAccess()
+    r.socket.drop()
+    await until(() => r!.api.refreshes.length > 0 && r!.socket.hellos.length === 2, 5000)
+    expect(r.socket.upgrades[1]?.headers['user-agent']).toBe(TEST_USER_AGENT)
+    // The Messages part's pairing ask.
+    const child = await r.device.childPair('imessage', 'c'.repeat(43))
+    expect(child.ok).toBe(true)
+    const paths = r.api.userAgents.map((u) => u.path)
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        '/api/v1/local/pair',
+        '/api/v1/local/token',
+        '/api/v1/local/devices/child-pair',
+      ]),
+    )
+    expect(r.api.userAgents.every((u) => u.userAgent === TEST_USER_AGENT)).toBe(true)
   })
 })

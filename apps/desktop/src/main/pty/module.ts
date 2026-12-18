@@ -1,9 +1,11 @@
 import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, dialog } from 'electron'
 import type { DesktopModule, Deps } from '../compose'
 import { BUILD } from '../shell/build-flavour'
 import { allowedBinaries, createAllowList, loginPath, type PtyAllowList } from './pty-allow-list'
+import { CLAUDE_BINARY, createClaudeCode, fileClaudeStore, type ClaudeCode } from './claude-code'
 import { createPtyBridge, type PtyBridge } from './pty-bridge'
 import { createPtyFolders } from './pty-folders'
 import { clearOrphanLeftovers, ptyLeftovers } from './pty-leftovers'
@@ -22,6 +24,22 @@ export interface PtyModuleOptions {
   readonly launcher?: PtyLauncher
   /** Which binaries run, and where. Default: the build's allow-list over the login PATH. */
   readonly allowList?: PtyAllowList
+  /** Claude Code's setup. Default: remembered in the app's folder, the system's file picker. */
+  readonly claudeCode?: ClaudeCode
+}
+
+/** where setup remembers Claude Code on this computer (the app's own folder). */
+export const CLAUDE_CODE_FILE = 'claude-code.json'
+
+/** The system's file picker for Claude Code (the row's Choose…); null when closed. */
+async function pickClaude(): Promise<string | null> {
+  const r = await dialog.showOpenDialog({
+    title: 'Choose Claude Code',
+    buttonLabel: 'Use',
+    defaultPath: join(homedir(), '.local', 'bin'),
+    properties: ['openFile', 'showHiddenFiles', 'treatPackageAsDirectory'],
+  })
+  return r.canceled ? null : (r.filePaths[0] ?? null)
 }
 
 /** The `ptyPlans` port when the device module has provided it; null before (or without) it. */
@@ -52,13 +70,26 @@ export function createPtyModule(o: PtyModuleOptions = {}): DesktopModule {
         deps.log('pty_sweep_failed')
       }
       const launcher = o.launcher ?? electronPtyLauncher()
+      // One login PATH for setup's check and the PTY: what answers in setup runs there.
+      const login = loginPath()
+      // Claude Code is found in setup and remembered; Start and the spawn only read it.
+      const claude =
+        o.claudeCode ??
+        createClaudeCode({
+          store: fileClaudeStore(join(app.getPath('userData'), CLAUDE_CODE_FILE)),
+          pick: pickClaude,
+          loginPath: () => login.path(),
+          log: (event) => deps.log(event),
+        })
+      deps.ports.provide('claudeCode', claude)
       const ptys: PtyBridge = createPtyBridge({
         allowList:
           o.allowList ??
           createAllowList({
             // The test shell only in a dev build (and the specs, which pass their own list).
             names: allowedBinaries({ testShell: BUILD.flavour.name === 'dev' }),
-            login: loginPath(),
+            login,
+            setUp: { [CLAUDE_BINARY]: () => claude.path() },
           }),
         redeem: createPlanRedeemer({ channel: () => planChannel(deps) }),
         folders,

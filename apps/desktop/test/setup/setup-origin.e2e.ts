@@ -83,7 +83,8 @@ test('setup@1 answers the main view only; on Linux it has no texts', async () =>
     `({ keys: Object.keys(groverDesktop.setup).sort(), status: await groverDesktop.setup.status(), caps: groverDesktop.capabilities })`,
   )
   expect(api.caps).toContain('setup@1')
-  expect(api.keys).toEqual(['pair', 'signIn', 'status'])
+  // Claude Code's setup is part of setup@1 on every platform.
+  expect(api.keys).toEqual(['claude', 'pair', 'signIn', 'status'])
   expect(api.status).toEqual({ paired: false })
 
   // another view on the Grover origin is not the main view: every setup channel refuses it.
@@ -96,6 +97,8 @@ test('setup@1 answers the main view only; on Linux it has no texts', async () =>
     ['grover:setup.pair@1', { link: `grover://pair?code=ABCDEFGH&host=x&verifier=${V}` }],
     ['grover:setup.signIn@1', null],
     ['grover:setup.textsEnable@1', null],
+    ['grover:setup.claudeCheck@1', null],
+    ['grover:setup.claudeUse@1', { path: '/Users/avery/.local/bin/claude' }],
   ] as const) {
     const out = await inSetup<string>(
       r,

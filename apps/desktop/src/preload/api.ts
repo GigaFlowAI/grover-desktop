@@ -173,6 +173,7 @@ export type Call = <A, R>(def: BridgeChannel<A, R>, args: A) => Promise<R>
 /**
  * `setup`. `openSettings`, `startDrag` and `texts` are there only when a provider
  * brought texts, so a page on Windows or Linux finds them absent and never sees a platform name.
+ * `claude` (bridge 2.1.0) is on every 2.1 shell; a 2.0 shell has none, so a page tests for it.
  */
 export function setupApi(call: Call, areas: readonly SetupArea[]): SetupApi {
   const C = BRIDGE_CHANNELS
@@ -180,6 +181,12 @@ export function setupApi(call: Call, areas: readonly SetupArea[]): SetupApi {
     status: () => call(C.setupStatus, undefined),
     pair: (link) => call(C.setupPair, { link }),
     signIn: async () => void (await call(C.setupSignIn, undefined)),
+    claude: {
+      status: () => call(C.setupClaudeStatus, undefined),
+      check: () => call(C.setupClaudeCheck, undefined),
+      use: (path) => call(C.setupClaudeUse, { path }),
+      choose: () => call(C.setupClaudeChoose, undefined),
+    },
   }
   if (!areas.includes('texts')) return base
   return {

@@ -1,13 +1,17 @@
 import { execFile } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { PtyProbe } from '../../contracts/pty'
 
 // Which binaries a PTY may run, and where they are. Only names on the allow-list run (`claude`; a
 // test shell too in dev and test builds); anything else is refused `not-allowed` and nothing
-// starts. A name is found on the person's login PATH (what their own terminal would see, read once
-// from their login shell and kept for a short while), never the app's own, which on a Mac is
-// almost empty. `probe` runs only `<path> --version`, bounded in time and output.
+// starts. A binary setup finds (Claude Code) runs only from the path setup remembered:
+// neither `probe` nor `resolve` looks for it, and with nothing remembered `probe` answers
+// `needsSetup`. Any other allowed name (the test shell) is found on the person's login PATH (what
+// their own terminal would see, read once from their login shell and kept for a short while).
+// The agent's PATH is the login PATH with the remembered binary's folder first, or, when the login
+// shell gave none, the app's own with that folder first. `probe` runs only `<path> --version`,
+// bounded in time and output.
 
 /** The binaries every build allows. */
 export const PTY_BINARIES = ['claude'] as const
@@ -138,6 +142,12 @@ export function executable(file: string): boolean {
   }
 }
 
+/** A PATH with `dir` first (once), so a script's `#!/usr/bin/env node` finds the node beside it. */
+export function pathWith(dir: string, path: string | null | undefined): string {
+  const rest = (path ?? '').split(delimiter).filter((d) => d !== '' && d !== dir)
+  return [dir, ...rest].join(delimiter)
+}
+
 /** The first `name` on `path` that runs; null when none does. */
 export function findOnPath(
   name: string,
@@ -175,25 +185,49 @@ export function createAllowList(o: {
   readonly base?: BaseEnv
   readonly run?: Run
   readonly runs?: (file: string) => boolean
+  /**
+   * the binaries setup finds, each with the path it remembered (null: not set up). These
+   * are never looked for here.
+   */
+  readonly setUp?: Readonly<Record<string, () => string | null>>
 }): PtyAllowList {
   const base = o.base ?? process.env
   const run = o.run ?? execRun
+  const runs = o.runs ?? executable
   const allows = (name: string): boolean => o.names.includes(name)
+  const remembered = (name: string): string | null | undefined => o.setUp?.[name]?.()
   // One version print per binary at a time: concurrent probes share it.
   const probing = new Map<string, Promise<PtyProbe>>()
   const resolve = async (name: string): Promise<string | null> => {
     if (!allows(name)) return null
+    const kept = remembered(name)
+    if (kept !== undefined) return kept !== null && runs(kept) ? kept : null
     const path = (await o.login.path()) ?? base['PATH'] ?? ''
-    return findOnPath(name, path, o.runs)
+    return findOnPath(name, path, runs)
+  }
+  /** The agent's PATH: the login PATH (else the app's own) behind the remembered binaries' folders. */
+  const agentPath = async (): Promise<string | null> => {
+    const login = await o.login.path()
+    const dirs = Object.keys(o.setUp ?? {})
+      .map((name) => remembered(name))
+      .filter((p): p is string => typeof p === 'string')
+      .map((p) => dirname(p))
+    if (dirs.length === 0) return login
+    return dirs.reduceRight<string>((path, dir) => pathWith(dir, path), login ?? base['PATH'] ?? '')
   }
   async function probeOnce(name: string): Promise<PtyProbe> {
+    // A set-up binary that isn't set up, or whose remembered file no longer answers, sends the
+    // person to setup (Re-check there finds it again); never looked for here.
+    const isSetUp = allows(name) && remembered(name) !== undefined
+    const missing: PtyProbe = isSetUp ? { found: false, needsSetup: true } : { found: false }
+    if (isSetUp && remembered(name) === null) return missing
     const file = await resolve(name).catch(() => null)
-    if (!file) return { found: false }
+    if (!file) return missing
     const env = probeEnv(base)
-    const path = await o.login.path()
+    const path = await agentPath()
     if (path) env['PATH'] = path
     const r = await run(file, ['--version'], env).catch(() => ({ code: null, stdout: '' }))
-    if (r.code !== 0) return { found: false }
+    if (r.code !== 0) return missing
     const version = versionOf(r.stdout)
     return version ? { found: true, version } : { found: true }
   }
@@ -201,7 +235,7 @@ export function createAllowList(o: {
   return {
     allows,
     resolve,
-    path: () => o.login.path(),
+    path: agentPath,
     probe(name) {
       const now = probing.get(name)
       if (now) return now

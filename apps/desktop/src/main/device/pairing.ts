@@ -1,4 +1,5 @@
 import type { Log } from '../compose'
+import { identityHeaders } from '../user-agent'
 import { redeemAnswerSchema, type Fetch, type Tokens } from './tokens'
 
 // pairing. `grover://pair?code=…&verifier=…` (the link the
@@ -43,6 +44,8 @@ export interface PairingDeps {
   readonly tokens: Tokens
   readonly fetch: Fetch
   readonly apiBase: string
+  /** the desktop's name, sent on the pairing request. */
+  readonly userAgent: string
   readonly device: DeviceInfo
   readonly log: Log
 }
@@ -72,7 +75,7 @@ export function createPairing(d: PairingDeps): Pairing {
       try {
         res = await d.fetch(`${d.apiBase}/local/pair`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...identityHeaders(d.userAgent) },
           body: JSON.stringify({
             code: parsed.code,
             codeVerifier: parsed.verifier,

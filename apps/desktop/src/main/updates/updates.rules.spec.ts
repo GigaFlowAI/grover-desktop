@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   MOVE_BUTTONS,
   RESTART_BUTTONS,
   UPDATE_CHECK_MS,
   UPDATE_WORDS,
   choseFirst,
+  feedRequest,
   offerMove,
   parseUpdateSettings,
   teamOfSignature,
@@ -11,6 +14,7 @@ import {
   type UpdateFacts,
 } from './updates.rules'
 import { updateJson } from '../../../scripts/sign-release.cjs'
+import { desktopUserAgent } from '../user-agent'
 
 // when the app updates itself, and what it asks.
 const TEAM = 'ABCDE12345'
@@ -86,5 +90,19 @@ describe('asks before restarting', () => {
     expect(offerMove({ ...outside, settings: null }, false)).toBe(false)
     expect(offerMove({ ...outside, flavour: 'dev' }, false)).toBe(false)
     expect(MOVE_BUTTONS).toEqual(['Move to Applications', 'Not Now'])
+  })
+})
+
+describe('the update check names the desktop', () => {
+  it('Squirrel asks for the feed with the desktop’s user-agent', () => {
+    const ua = desktopUserAgent('0.2.1', 'macos')
+    expect(feedRequest(FEED, ua)).toEqual({
+      url: FEED,
+      serverType: 'json',
+      headers: { 'user-agent': 'Grover-Desktop/0.2.1 (macos)' },
+    })
+    // updates.ts (Electron-only, read as text) points Squirrel at exactly this request.
+    const updates = readFileSync(join(__dirname, 'updates.ts'), 'utf8')
+    expect(updates).toMatch(/setFeedURL\(feedRequest\(decision\.feed, deps\.identity\)\)/)
   })
 })

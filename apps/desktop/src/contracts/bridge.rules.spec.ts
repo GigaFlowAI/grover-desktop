@@ -12,7 +12,11 @@ import {
   browserOpenSchema,
   browserTabIdSchema,
   browserTabSchema,
+  claudeCodeResultSchema,
+  claudeCodeStatusSchema,
+  claudeUseArgsSchema,
   deviceStatusSchema,
+  ptyProbeSchema,
   rectIsVisible,
   rectSchema,
   siteSchema,
@@ -67,8 +71,8 @@ describe('the v1 bridge', () => {
 })
 
 describe('1.2.0 adds profile@1 and tabs.onInput, 1.3.0 a texts reason', () => {
-  it('the version is 2.0.0: removing session@1 is a major', () => {
-    expect(BRIDGE_VERSION).toBe('2.0.0')
+  it('removing session@1 was a major (2.0.0); setup.claude is additive (2.1.0)', () => {
+    expect(BRIDGE_VERSION).toBe('2.1.0')
     expect(CAPABILITIES).not.toContain('session@1')
     expect(Object.values(BRIDGE_CHANNELS).map((c) => c.channel)).not.toContainEqual(
       expect.stringMatching(/^grover:session\./),
@@ -339,5 +343,37 @@ describe('the pty@1 contract (bridge 1.10.0)', () => {
       {},
     ])
       expect(app.safeParse(v).success).toBe(false)
+  })
+})
+
+describe('2.1.0 adds Claude Code to setup, and probe’s needsSetup', () => {
+  it('setup.claude is four setup@1 channels; no capability is added', () => {
+    const claude = Object.values(BRIDGE_CHANNELS).filter((c) => /claude/i.test(c.channel))
+    expect(claude.map((c) => [c.channel, c.capability]).sort()).toEqual([
+      ['grover:setup.claudeCheck@1', 'setup@1'],
+      ['grover:setup.claudeChoose@1', 'setup@1'],
+      ['grover:setup.claudeStatus@1', 'setup@1'],
+      ['grover:setup.claudeUse@1', 'setup@1'],
+    ])
+    expect(CAPABILITIES).toHaveLength(8)
+  })
+
+  it('answers are a status or a reason; a path is bounded', () => {
+    expect(claudeCodeStatusSchema.safeParse({ state: 'not_set_up' }).success).toBe(true)
+    expect(
+      claudeCodeStatusSchema.safeParse({
+        state: 'set',
+        path: '/Users/avery/.local/bin/claude',
+        version: '2.0.14',
+      }).success,
+    ).toBe(true)
+    expect(claudeCodeResultSchema.safeParse({ ok: false, why: 'not_claude' }).success).toBe(true)
+    expect(claudeCodeResultSchema.safeParse({ ok: false, why: 'nope' }).success).toBe(false)
+    expect(claudeUseArgsSchema.safeParse({ path: 'x'.repeat(1025) }).success).toBe(false)
+  })
+
+  it('a probe may say needsSetup (only true), beside found: false', () => {
+    expect(ptyProbeSchema.safeParse({ found: false, needsSetup: true }).success).toBe(true)
+    expect(ptyProbeSchema.safeParse({ found: false, needsSetup: false }).success).toBe(false)
   })
 })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Platform } from '@grover/device-protocol'
+import { identityHeaders } from '../user-agent'
 
 // when the app updates itself, and what it asks.
 // Updates come from Electron's own autoUpdater (Squirrel.Mac), from the feed the sign job
@@ -76,6 +77,17 @@ export function updatesDecision(f: UpdateFacts): UpdateDecision {
  */
 export const offerMove = (f: UpdateFacts, askedBefore: boolean): boolean =>
   !askedBefore && updatesDecision({ ...f, inApplications: true }).on && !f.inApplications
+
+/**
+ * what Squirrel is pointed at: the feed, read as JSON, asked with the desktop's own name
+ * (`user-agent.ts`), as every other request the desktop makes.
+ */
+export function feedRequest(
+  feed: string,
+  userAgent: string,
+): { url: string; serverType: 'json'; headers: Record<string, string> } {
+  return { url: feed, serverType: 'json', headers: identityHeaders(userAgent) }
+}
 
 /** the words. */
 export const UPDATE_WORDS = {

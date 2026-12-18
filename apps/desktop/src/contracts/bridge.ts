@@ -21,6 +21,12 @@ import {
 } from './browser'
 import { canvasThreadIdSchema } from './canvas-address'
 import { CANVAS_WORDS_MAX } from './canvas-protocol'
+import {
+  claudeCodeResultSchema,
+  claudeCodeStatusSchema,
+  claudeUseArgsSchema,
+  type ClaudeSetupApi,
+} from './claude-code'
 import { channelName, ipcErrorSchema, type ChannelName, type ChannelSchema } from './ipc'
 import {
   appAccountArgsSchema,
@@ -42,6 +48,7 @@ import {
 } from './pty'
 
 export * from './browser'
+export * from './claude-code'
 export * from './pty'
 
 // the seam between the web app
@@ -67,7 +74,10 @@ export * from './pty'
 // 2.0.0 (agent sessions revision 4): `session@1` removed, so a major. The shell always loads the
 // current web app, which reaches agent sessions through `pty@1` only; a page that still asks for
 // `session@1` finds it unsupported (`supports`) and shows Start's app note.
-export const BRIDGE_VERSION = '2.0.0' // semver; minor = additive, major = breaking
+// 2.1.0: `setup.claude`, Claude Code on this computer (find it,
+// or take the path the person gives, and remember it); `pty.probe` may answer `needsSetup` when
+// nothing is remembered. Additive: a page tests for `setup.claude`, so a 2.0 shell shows no row.
+export const BRIDGE_VERSION = '2.1.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([
@@ -221,6 +231,8 @@ export interface SetupApi {
   readonly openSettings?: (pane: SetupPane) => Promise<void>
   readonly startDrag?: (item: SetupDragItem) => Promise<SetupResult>
   readonly texts?: TextsSetupApi
+  /** Claude Code on this computer; absent on an older shell. */
+  readonly claude?: ClaudeSetupApi
 }
 
 export interface TextsSetupApi {
@@ -302,6 +314,22 @@ export const BRIDGE_CHANNELS = {
   setupTextsCheckAutomation: def('setup', 'textsCheckAutomation', 'setup@1', {
     args: none,
     answer: ok,
+  }),
+  setupClaudeStatus: def('setup', 'claudeStatus', 'setup@1', {
+    args: none,
+    answer: claudeCodeStatusSchema,
+  }),
+  setupClaudeCheck: def('setup', 'claudeCheck', 'setup@1', {
+    args: none,
+    answer: claudeCodeResultSchema,
+  }),
+  setupClaudeUse: def('setup', 'claudeUse', 'setup@1', {
+    args: claudeUseArgsSchema,
+    answer: claudeCodeResultSchema,
+  }),
+  setupClaudeChoose: def('setup', 'claudeChoose', 'setup@1', {
+    args: none,
+    answer: claudeCodeResultSchema,
   }),
   profileList: def('profile', 'list', 'profile@1', {
     args: none,

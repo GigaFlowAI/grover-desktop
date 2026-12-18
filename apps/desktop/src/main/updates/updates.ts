@@ -12,6 +12,7 @@ import {
   UPDATE_CHECK_MS,
   UPDATE_WORDS as W,
   choseFirst,
+  feedRequest,
   offerMove,
   parseUpdateSettings,
   teamOfSignature,
@@ -106,7 +107,7 @@ export function createUpdatesModule(): DesktopModule {
           return
         }
         if (stopped) return
-        autoUpdater.setFeedURL({ url: decision.feed, serverType: 'json' })
+        autoUpdater.setFeedURL(feedRequest(decision.feed, deps.identity))
         // An error (offline, no feed in the Latest release, a refused signature) changes nothing.
         autoUpdater.on('error', () => deps.log('update_error'))
         autoUpdater.on('update-available', () => deps.log('update_downloading'))

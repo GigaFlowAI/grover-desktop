@@ -157,6 +157,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         profile: opts.profile ?? createProfileBridge(electronProfileJar),
         canvas,
         ...(ptys ? { ptys } : {}),
+        claude: maybe(deps, 'claudeCode'),
         ...(browser ? { browser } : {}),
         log: (event, channel) => log(`ipc_${event}`, channel.length),
         placement: {
@@ -306,7 +307,9 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
 
       // the kill switch. Absent today, so this changes nothing.
       const check = (): void => {
-        void checkUpdateRequired(version, deps.origin, (u) => net.fetch(u)).then((required) => {
+        void checkUpdateRequired(version, deps.origin, deps.identity, (u, headers) =>
+          net.fetch(u, { headers }),
+        ).then((required) => {
           setUpdateRequired(required)
           if (required) {
             log('update_required')
