@@ -23,7 +23,7 @@ describe('tab_finish says its outcome in its own field', () => {
     expect(outcomeOf('tab_finish', 'settled', { outcome: 'failed' })).toEqual({ outcome: 'failed' })
     expect(outcomeOf('tab_finish', 'started', { outcome: 'done' })).toEqual({})
     expect(outcomeOf('tab_finish', 'failed', { outcome: 'done' })).toEqual({})
-    expect(outcomeOf('click', 'settled', { outcome: 'done' })).toEqual({})
+    expect(outcomeOf('read', 'settled', { outcome: 'done' })).toEqual({})
     expect(outcomeOf('tab_finish', 'settled', { outcome: 'maybe' })).toEqual({})
   })
 
@@ -59,17 +59,17 @@ describe('a step per call, a tab notice per change', () => {
       arguments: { title: 'Cart', url: `${CART_URL}?token=secret#x` },
     })
     await r.socket.call('tools/call', { name: 'snapshot', arguments: { tab: 't1' } })
-    await r.socket.call('tools/call', { name: 'click', arguments: { tab: 't1', ref: 'e2' } })
+    await r.socket.call('tools/call', { name: 'read', arguments: { tab: 't1', ref: 'e2' } })
     const steps = r.socket.notifications.filter((n) => n.method === 'notifications/grover/step')
     expect(steps.map((s) => [params(s)['tool'], params(s)['state']])).toEqual([
       ['tab_open', 'settled'], // a tab that does not exist yet has no `started`
       ['snapshot', 'started'],
       ['snapshot', 'settled'],
-      ['click', 'started'],
-      ['click', 'settled'],
+      ['read', 'started'],
+      ['read', 'settled'],
     ])
     expect(params(steps[0])['summary']).toBe('open https://shop.example/cart') // no query
-    expect(params(steps[3])['summary']).toBe('click e2')
+    expect(params(steps[3])['summary']).toBe('read e2')
     expect(JSON.stringify(r.socket.notifications)).not.toContain('secret')
   })
 
@@ -80,7 +80,7 @@ describe('a step per call, a tab notice per change', () => {
       name: 'tab_open',
       arguments: { title: 'Cart', url: CART_URL },
     })
-    await r.socket.call('tools/call', { name: 'click', arguments: { tab: 't1', ref: 'e50' } })
+    await r.socket.call('tools/call', { name: 'read', arguments: { tab: 't1', ref: 'e50' } })
     const failed = r.socket.notifications.filter((n) => params(n)['state'] === 'failed')
     expect(failed.map((n) => params(n)['code'])).toEqual(['stale_ref'])
   })
@@ -119,13 +119,12 @@ describe('a step per call, a tab notice per change', () => {
     })
   })
 
-  it('a summary masks text typed into a secret field and what was typed before', () => {
+  it('a summary masks a secret the tab has seen, and never carries what a call would type', () => {
     const m = createMasker()
-    m.lines(['- textbox "Password" [ref=e1]', '- textbox "Name" [ref=e2]'])
-    expect(summaryOf('type', { ref: 'e1', text: 'hunter2' }, m)).toBe('type e1 •••')
-    expect(summaryOf('type', { ref: 'e2', text: 'Ann' }, m)).toBe('type e2 "Ann"')
     m.remember('hunter2')
-    expect(summaryOf('type', { ref: 'e2', text: 'my hunter2' }, m)).toBe('type e2 "my •••"')
+    expect(summaryOf('wait_for', { tab: 't1', text: 'hunter2' }, m)).toBe('wait')
+    expect(summaryOf('read', { tab: 't1', ref: 'e2' }, m)).toBe('read e2')
+    expect(summaryOf('type', { ref: 'e2', text: 'my hunter2' }, m)).toBe('type e2')
     expect(summaryOf('tab_finish', { outcome: 'done', summary: 'used hunter2' }, m)).toBe(
       'finish done: used •••',
     )

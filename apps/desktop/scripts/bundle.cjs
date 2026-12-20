@@ -8,6 +8,8 @@
 const { existsSync } = require('node:fs')
 const path = require('node:path')
 const esbuild = require('esbuild')
+// the box's canvas server is copied beside the bundle, never bundled (canvas-server-copy.cjs).
+const { copyCanvasServer } = require('./canvas-server-copy.cjs')
 
 const root = path.join(__dirname, '..')
 // the canvas tab's own preload, `canvas-preload.js`, beside the app's.
@@ -68,6 +70,8 @@ async function bundle(argv, opts = {}) {
     mainFields: ['main', 'module'],
     logLevel: 'info',
   })
+  // Only with the default entries (a whole app), not a named one bundled alone.
+  if (argv.length === 0) copyCanvasServer(opts.outdir ?? 'dist')
 }
 
 module.exports = { entries, bundle, defines, DEFAULT_ENTRIES, EXTERNAL }

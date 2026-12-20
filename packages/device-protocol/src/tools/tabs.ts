@@ -8,7 +8,9 @@ import { toolLinkSchema } from './links'
 // JSON-RPC notification: a `method` and no `id`). The tools' input schemas and `readOnlyHint`s
 // live with the Grover desktop app's tools, whose `tools/list` must name exactly these (the app's
 // own tests check). The `*Schema` names are strict (what the desktop sends); `readTabNotice` is
-// the server's tolerant read.
+// the server's tolerant read. The tools are reads only: Grover never clicks, types, selects or
+// presses in a tab, so the acts are not listed. A step notice's `tool`
+// stays a free string, so an older desktop's act notice still reads.
 
 export const TAB_TOOL_NAMES = [
   'tab_open',
@@ -21,10 +23,6 @@ export const TAB_TOOL_NAMES = [
   'read',
   'scroll',
   'wait_for',
-  'click',
-  'type',
-  'select',
-  'press',
 ] as const
 export type TabToolName = (typeof TAB_TOOL_NAMES)[number]
 

@@ -92,6 +92,12 @@ export const ptyWriteArgsSchema = z.strictObject({
   ptyId: ptyIdSchema,
   bytes: ptyBytes.refine((b) => b.byteLength <= PTY_WRITE_MAX, 'too many bytes'),
 })
+/** chat lines for one PTY's `chat.md`, in its config folder. */
+export const PTY_CHAT_MAX = 64 * 1024
+export const ptyChatArgsSchema = z.strictObject({
+  ptyId: ptyIdSchema,
+  text: z.string().min(1).max(PTY_CHAT_MAX),
+})
 export const ptyResizeArgsSchema = z.strictObject({ ptyId: ptyIdSchema, size: ptySizeSchema })
 /** An ack counts bytes the page took since its last one; more than it was sent is read as all. */
 export const ptyAckArgsSchema = z.strictObject({
@@ -132,6 +138,8 @@ export interface PtyApi {
   attach(ptyId: string): Promise<{ tail: Uint8Array }>
   write(ptyId: string, bytes: Uint8Array): Promise<void>
   resize(ptyId: string, size: PtySize): Promise<void>
+  /** appends chat lines to the session's `chat.md` (config folder); `not_found` if not yours. */
+  chat(ptyId: string, text: string): Promise<void>
   kill(ptyId: string): Promise<void>
   list(): Promise<PtyListed[]>
   ack(ptyId: string, bytes: number): Promise<void>

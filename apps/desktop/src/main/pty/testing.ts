@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
@@ -230,6 +230,18 @@ export function forkPtyLauncher(file: string): PtyLauncher & {
       }
     },
   }
+}
+
+/** Removes a temp folder that may hold read-only folders (the SDK's, 0555). */
+export function removeTree(path: string): void {
+  const open = (p: string): void => {
+    const st = lstatSync(p, { throwIfNoEntry: false })
+    if (!st?.isDirectory()) return
+    chmodSync(p, 0o700)
+    for (const n of readdirSync(p)) open(join(p, n))
+  }
+  open(path)
+  rmSync(path, { recursive: true, force: true })
 }
 
 /** Waits for `what`, up to a limit. */

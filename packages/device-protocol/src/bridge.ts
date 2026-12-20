@@ -29,8 +29,16 @@ export const DESKTOP_CONNECT_PATH = '/desktop/connect'
  */
 export const DESKTOP_DOWNLOAD_PLATFORMS: readonly Platform[] = ['macos']
 
-/** the System Settings panes `openSettings` opens. A fixed list: never a URL from the page. */
-export const SETUP_PANES = ['full_disk_access', 'automation', 'login_items'] as const
+/**
+ * the System Settings panes `openSettings` opens. A fixed list: never a URL from the page.
+ * `screen_recording`: Screen Recording, for `screen@1`'s W6.
+ */
+export const SETUP_PANES = [
+  'full_disk_access',
+  'automation',
+  'login_items',
+  'screen_recording',
+] as const
 export type SetupPane = (typeof SETUP_PANES)[number]
 export const setupPaneSchema = z.enum(SETUP_PANES)
 

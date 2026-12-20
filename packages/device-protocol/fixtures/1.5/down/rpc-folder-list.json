@@ -1,0 +1,15 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000051",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "f1",
+    "method": "tools/call",
+    "params": {
+      "name": "folder_list",
+      "arguments": {
+        "session": "as_3f2b1c0d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+      }
+    }
+  }
+}

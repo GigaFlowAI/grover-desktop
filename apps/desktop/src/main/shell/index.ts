@@ -24,12 +24,13 @@ import { lockNavigation } from './navigation'
 import { attachOffline } from './offline'
 import { UPDATE_PAGE } from './offline-channel'
 import { resolveOauthOrigins, isGroverUrl, type TrustedOrigins } from './origins.rules'
-import { mainPermissionAllowed } from './permissions.rules'
 import { attachPopups } from './popups'
 import { staticPath } from './paths'
 import { lazyTabs } from './lazy-tabs'
 import { checkUpdateRequired, setUpdateRequired } from './update.rules'
 import { createMainWindow } from './window'
+import { electronScreen } from '../screen/screen-electron'
+import { guardMainSession } from './main-session'
 import { currentPlatform, nodePlatformName } from '../../platform'
 import type { ExtraItem } from './menu.rules'
 
@@ -91,22 +92,14 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       const tabs = opts.tabs?.(deps) ?? lazyTabs(deps.ports)
       const onGrover = (): boolean => isGroverUrl(wc.getURL(), trusted)
 
-      // the main view's session allows notifications and media for the Grover origin only.
-      const session = wc.session
-      session.setPermissionRequestHandler((contents, permission, callback, details) =>
-        callback(
-          mainPermissionAllowed(
-            { permission, requestingUrl: details.requestingUrl, isMainView: contents === wc },
-            deps.origin,
-          ),
-        ),
-      )
-      session.setPermissionCheckHandler((contents, permission, requestingOrigin) =>
-        mainPermissionAllowed(
-          { permission, requestingUrl: requestingOrigin, isMainView: contents === wc },
-          deps.origin,
-        ),
-      )
+      // `screen@1` on macOS only (asked of the one platform check): the
+      // display-media handler on this session, nowhere else; elsewhere every call is `unsupported`.
+      const screen =
+        currentPlatform() === 'macos'
+          ? electronScreen({ main: wc, origin: deps.origin, log: (event) => log(event) })
+          : null
+      // notifications and media for the Grover origin; display-capture while armed.
+      guardMainSession(wc, deps.origin, () => screen?.share.armed() ?? false)
 
       lockNavigation(wc, trusted, log)
       const stopPopups = attachPopups(wc, window, trusted, log)
@@ -157,6 +150,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         profile: opts.profile ?? createProfileBridge(electronProfileJar),
         canvas,
         ...(ptys ? { ptys } : {}),
+        ...(screen ? { screen: screen.share } : {}),
         claude: maybe(deps, 'claudeCode'),
         ...(browser ? { browser } : {}),
         log: (event, channel) => log(`ipc_${event}`, channel.length),
@@ -265,7 +259,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
                 zoomIn: () => wc.setZoomFactor(Math.min(3, zoom() + 0.1)),
                 zoomOut: () => wc.setZoomFactor(Math.max(0.5, zoom() - 0.1)),
                 zoomReset: () => wc.setZoomFactor(1),
-                devTools: () => wc.toggleDevTools(),
+                devTools: () => screen?.share.protecting() || wc.toggleDevTools(),
                 pairFromClipboard: () => void pairFromClipboard(window, log),
                 ...(setup.texts
                   ? {
@@ -337,6 +331,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         stopAccount()
         stopWorkAccount()
         stopBridge()
+        screen?.stop()
         stopCanvasSend()
         canvas.close()
         browser?.hideAll()

@@ -13,6 +13,7 @@ import {
   type Platform,
   type ProfileApi,
   type PtyApi,
+  type ScreenApi,
   type SetupApi,
   type SetupArea,
 } from '../contracts/bridge'
@@ -69,6 +70,28 @@ export function buildApi(io: PreloadIo, facts: ShellFacts): GroverDesktop {
     browser: browserApi(call, io.subscribe),
     pty: ptyApi(call, io.subscribe),
     app: appApi(call),
+    screen: screenApi(call, io.subscribe),
+  }
+}
+
+/**
+ * `screen@1`. A refused call rejects with the `BridgeError` (`unsupported` where the
+ * desktop has no screen capture); `onEnded` hears only a well-formed reason.
+ */
+export function screenApi(call: Call, subscribe: PreloadIo['subscribe']): ScreenApi {
+  const C = BRIDGE_CHANNELS
+  const E = BRIDGE_EVENTS
+  return {
+    status: () => call(C.screenStatus, undefined),
+    displays: () => call(C.screenDisplays, undefined),
+    arm: (id) => call(C.screenArm, { id }),
+    ownWindows: (id) => call(C.screenOwnWindows, { id }),
+    release: async () => void (await call(C.screenRelease, undefined)),
+    onEnded: (fn) =>
+      subscribe(E.screenEnded.channel, (raw) => {
+        const why = parseEvent(E.screenEnded.payload, raw)
+        if (why) fn(why)
+      }),
   }
 }
 
@@ -86,6 +109,7 @@ export function ptyApi(call: Call, subscribe: PreloadIo['subscribe']): PtyApi {
     attach: (ptyId) => call(C.ptyAttach, { ptyId }),
     write: async (ptyId, bytes) => void (await call(C.ptyWrite, { ptyId, bytes })),
     resize: async (ptyId, size) => void (await call(C.ptyResize, { ptyId, size })),
+    chat: async (ptyId, text) => void (await call(C.ptyChat, { ptyId, text })),
     kill: async (ptyId) => void (await call(C.ptyKill, { ptyId })),
     list: () => call(C.ptyList, undefined),
     ack: async (ptyId, bytes) => void (await call(C.ptyAck, { ptyId, bytes })),

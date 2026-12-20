@@ -1,5 +1,5 @@
 // @grover/device-protocol: the one contract between the Grover platform and a person's device
-// (the Grover desktop app and its Messages part). Imports zod only; public under Apache-2.0.
+// (the Grover desktop app and its Messages part). Imports zod (and `ignore`, for the canvas folder rule) only; public under Apache-2.0.
 // See README.md for every exported name.
 export * from './json'
 export * from './os'
@@ -15,3 +15,7 @@ export * from './tools/texts'
 export * from './tools/tabs'
 export * from './tools/links'
 export * from './tools/view'
+export * from './canvas-folder'
+export * from './egress'
+export * from './tools/folder'
+export * from './canvas-tunnel'

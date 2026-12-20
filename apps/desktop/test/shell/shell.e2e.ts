@@ -82,7 +82,7 @@ test('window.groverDesktop on the Grover origin', async () => {
   )
   expect(JSON.parse(api)).toEqual({
     v: BRIDGE_VERSION,
-    caps: ['app@1', 'tabs@1', 'device@1', 'setup@1', 'profile@1', 'canvas@1'],
+    caps: ['app@1', 'tabs@1', 'device@1', 'setup@1', 'profile@1', 'canvas@1', 'browser@1', 'pty@1'],
     tabs: true,
     nope: false,
     status: { paired: true, connected: true, deviceId: 'dev_e2e' },

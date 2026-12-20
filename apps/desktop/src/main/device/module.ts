@@ -1,7 +1,8 @@
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import type { DesktopModule } from '../compose'
+import type { DesktopModule, Deps } from '../compose'
+import { createFolderReader } from '../folder/folder-reader'
 import { currentPlatform } from '../../platform'
 import { createDevice, type Device } from './device'
 import { safeStorageSecret } from './safe-store'
@@ -17,6 +18,15 @@ let running: Device | null = null
 /** The running device channel, for the shell's deep link (`grover://pair`) and `device.status`. */
 export function currentDevice(): Device | null {
   return running
+}
+
+/** The `ptys` port when the PTY module has provided it; null without one (no folder to read). */
+function ptysOf(deps: Deps): { canvasOf(session: string): string | null } | null {
+  try {
+    return deps.ports.need('ptys')
+  } catch {
+    return null
+  }
 }
 
 export function createDeviceModule(
@@ -54,6 +64,11 @@ export function createDeviceModule(
         onManifest: (fn) => capabilities.onChange(fn),
         log: deps.log,
         cookies: electronCookies, // an ephemeral view session's cookie store
+        // an agent session's folder, found at each call from the PTY module's live PTYs.
+        folder: createFolderReader({
+          rootOf: (session) => ptysOf(deps)?.canvasOf(session) ?? null,
+          log: deps.log,
+        }),
       })
       await device.start()
       running = device

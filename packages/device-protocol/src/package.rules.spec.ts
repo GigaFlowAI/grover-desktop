@@ -2,8 +2,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 // the protocol package is public (Apache-2.0)
-// and stands alone: it depends on zod only, and its code imports nothing else, no Node built-in
-// either (the iPhone app's bundler and a browser load it too). Specs may read fixtures with Node.
+// and stands alone: it depends on zod and, since 2026-12-18, on
+// `ignore` (MIT, no dependencies, plain JS) for the canvas folder's `.gitignore` rule, and its code
+// imports nothing else, no Node built-in either (the iPhone app's bundler and a browser load it
+// too). Specs may read fixtures with Node.
 const ROOT = join(__dirname, '..')
 const files = (dir: string): string[] =>
   readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
@@ -22,8 +24,11 @@ describe('the protocol package has no private dependency', () => {
     Record<string, string> | string
   >
 
-  it('package.json depends on zod only, and is Apache-2.0', () => {
-    expect(Object.keys((pkg['dependencies'] as Record<string, string>) ?? {})).toEqual(['zod'])
+  it('package.json depends on zod and ignore only, and is Apache-2.0', () => {
+    expect(Object.keys((pkg['dependencies'] as Record<string, string>) ?? {})).toEqual([
+      'ignore',
+      'zod',
+    ])
     expect(pkg['license']).toBe('Apache-2.0')
     const all = [
       'dependencies',
@@ -35,10 +40,11 @@ describe('the protocol package has no private dependency', () => {
   })
 
   it.each(files('src').filter((f) => !f.endsWith('.spec.ts')))(
-    '%s imports only zod and its own files',
+    '%s imports only zod, ignore (canvas-folder.ts) and its own files',
     (f) => {
+      const allowed = f.endsWith('canvas-folder.ts') ? ['zod', 'ignore'] : ['zod']
       const bad = importsOf(readFileSync(join(ROOT, f), 'utf8')).filter(
-        (i) => i !== 'zod' && !/^\.{1,2}\//.test(i),
+        (i) => !allowed.includes(i) && !/^\.{1,2}\//.test(i),
       )
       expect(bad).toEqual([])
     },

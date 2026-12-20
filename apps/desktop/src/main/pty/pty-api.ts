@@ -23,6 +23,8 @@ export interface PtyBridge {
   attach(ptyId: string): Promise<{ tail: Uint8Array } | IpcError>
   write(ptyId: string, bytes: Uint8Array): Promise<null | IpcError>
   resize(ptyId: string, size: PtySize): Promise<null | IpcError>
+  /** appends chat lines to the PTY's `chat.md` in its config folder. */
+  chat(ptyId: string, text: string): Promise<null | IpcError>
   kill(ptyId: string): Promise<null | IpcError>
   list(): Promise<PtyListed[] | IpcError>
   ack(ptyId: string, bytes: number): Promise<null | IpcError>
@@ -37,6 +39,12 @@ export interface PtyBridge {
   killAll(deadlineMs?: number): Promise<void>
   /** The PTYs running now (every account's), for the launch sweep and the quit. */
   liveIds(): readonly string[]
+  /**
+   * For `folder.read`: the `canvas/` folder of the bound account's newest live PTY for an agent
+   * session, in its kept folder in the Grover home, absolute; null for none (ended, another
+   * account's, no account bound, or a workspace that isn't kept).
+   */
+  canvasOf(session: string): string | null
 }
 
 /** One running PTY, as the bridge keeps it. */

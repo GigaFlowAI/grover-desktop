@@ -1,4 +1,4 @@
-import { isViewMethod, viewResult } from '@grover/device-protocol'
+import { folderResult, isFolderMethod, isViewMethod, viewResult } from '@grover/device-protocol'
 import {
   DESKTOP_VENDOR,
   METHOD_NOT_FOUND,
@@ -9,6 +9,7 @@ import {
   type ToolCallResult,
 } from '../../contracts/device'
 import type { Log } from '../compose'
+import type { FolderReader } from '../folder/folder-reader'
 import type { Gate } from './limits'
 import { outcomeOf, stepNotification, summaryOf } from './notify'
 import type { Tools } from './tools'
@@ -38,6 +39,11 @@ export interface RpcDeps {
    * share the call limits and send no `step` notice (a view page is not a work tab).
    */
   readonly view?: ViewHost
+  /**
+   * `folder.read`, the server's read of an agent session's
+   * folder. Held methods like the view's: never listed, the call limits shared, no `step` notice.
+   */
+  readonly folder?: FolderReader
 }
 
 export interface Rpc {
@@ -54,14 +60,6 @@ const refused = (code: string): ToolCallResult => ({
   content: [{ type: 'text', text: JSON.stringify({ code }) }],
   isError: true,
 })
-
-/** The args without what a person would type or pick (only a `settled` step may carry it). */
-const untyped = (args: Record<string, unknown>): Record<string, unknown> => {
-  const rest = { ...args }
-  delete rest['text']
-  delete rest['value']
-  return rest
-}
 
 export function createRpc(d: RpcDeps): Rpc {
   async function call(
@@ -84,12 +82,7 @@ export function createRpc(d: RpcDeps): Rpc {
           callId: callId.slice(0, 100),
           tool: name.slice(0, 60),
           state,
-          // Until the call settles the desktop may not know the field is secret: say nothing typed.
-          summary: summaryOf(
-            name,
-            state === 'settled' ? args : untyped(args),
-            d.tools.masker(tab),
-          ).slice(0, 300),
+          summary: summaryOf(name, args, d.tools.masker(tab)).slice(0, 300),
           ...(code ? { code } : {}),
           ...outcomeOf(name, state, args),
         }),
@@ -149,6 +142,16 @@ export function createRpc(d: RpcDeps): Rpc {
             const limited = await d.gate.run(() => view.call(name, args))
             return ok(
               limited.kind === 'done' ? limited.value : viewResult({ code: limited.kind }, true),
+            )
+          }
+          if (isFolderMethod(p.data.name)) {
+            if (!d.folder) return error(m.id, METHOD_NOT_FOUND, 'method_not_found')
+            const folder = d.folder
+            const name = p.data.name
+            const args = p.data.arguments
+            const limited = await d.gate.run(() => folder.call(name, args))
+            return ok(
+              limited.kind === 'done' ? limited.value : folderResult({ code: limited.kind }, true),
             )
           }
           return ok(await call(p.data.name, p.data.arguments, callId))

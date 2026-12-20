@@ -111,7 +111,10 @@ export const toolsCallParamsSchema = z.strictObject({
 const tab = { tab: tabIdSchema }
 const historySchema = z.enum(['back', 'forward', 'reload'])
 
-/** name, description, input schema and `readOnlyHint`. No `evaluate`. */
+/**
+ * name, description, input schema and `readOnlyHint`. No `evaluate`. Reads only:
+ * Grover never clicks, types, selects or presses in a tab, so the desktop lists no act.
+ */
 export const TAB_TOOLS = [
   tool('tab_open', 'Open a page in a new tab on this computer.', true, tabOpenInputSchema),
   tool('tab_list', 'List the open tabs.', true, z.strictObject({})),
@@ -173,25 +176,6 @@ export const TAB_TOOLS = [
       })
       .refine((a) => [a.text, a.ref, a.url].filter((v) => v !== undefined).length === 1, 'one of'),
   ),
-  tool('click', 'Click an element.', false, z.strictObject({ ...tab, ref: refSchema })),
-  tool(
-    'type',
-    'Type into an element.',
-    false,
-    z.strictObject({
-      ...tab,
-      ref: refSchema,
-      text: z.string().max(5000),
-      submit: z.boolean().exactOptional(),
-    }),
-  ),
-  tool(
-    'select',
-    'Choose an option of a list.',
-    false,
-    z.strictObject({ ...tab, ref: refSchema, value: z.string().max(500) }),
-  ),
-  tool('press', 'Press a key.', false, z.strictObject({ ...tab, key: z.string().min(1).max(40) })),
 ] as const
 
 function tool<N extends string, S extends z.ZodType>(

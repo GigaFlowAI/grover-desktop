@@ -4,9 +4,10 @@ import { z } from 'zod'
 // The web gets a one-use launch grant when it starts a session; the desktop redeems it over the
 // device socket with a `pty.plan` ask and gets back the plan it spawns: the binary, its args, its
 // env, the env names it copies from its own env, the files it writes and the signals it watches.
-// The plan carries the session's prompts in its args, the chat's canvas among its files and the
-// session's own MCP token in its env, never a credential; it is built with the placeholder folders
-// of `PTY_PLAN_DIRS`, which the desktop replaces with the session's real folders.
+// The plan carries the session's prompts in its args, the workspace's empty `canvas/` folder among
+// its files and the session's own MCP token in its env, never a credential; it is built with the
+// placeholder folders of `PTY_PLAN_DIRS`, which the desktop replaces with the session's real
+// folders.
 
 /** The frame type, both ways (1.4). */
 export const PTY_PLAN_FRAME = 'pty.plan'
@@ -41,6 +42,18 @@ const insideRootSchema = (max: number) =>
       { message: 'a path inside its root' },
     )
 
+/**
+ * the longest one argv entry may be, in characters (UTF-16 code units, as
+ * zod counts). Claude Code's whole appended prompt (its words, the chat's name, the canvas contract) is
+ * one `--append-system-prompt` argument, past 8,000 with a long chat name; 32,000 leaves it room
+ * to grow. It was 8,000 until 2026-12-20: a desktop built before then refuses a plan with a
+ * longer argument (its answer fails this schema; the grant is refused and nothing spawns).
+ */
+export const PTY_PLAN_ARG_MAX = 32_000
+
+/** The longest one env value may be, in characters (still 8,000: nothing needs more). */
+export const PTY_PLAN_ENV_MAX = 8_000
+
 const envNameSchema = z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/)
 const slugSchema = z.string().regex(/^[a-z][a-z0-9-]{0,30}$/)
 
@@ -50,8 +63,10 @@ export const ptyPlanSchema = z.strictObject({
   session: z.string().min(1).max(100),
   binary: slugSchema,
   /** The args after the binary. */
-  argv: z.array(z.string().max(8000)).max(64),
-  env: z.record(envNameSchema, z.string().max(8000)).refine((e) => Object.keys(e).length <= 64),
+  argv: z.array(z.string().max(PTY_PLAN_ARG_MAX)).max(64),
+  env: z
+    .record(envNameSchema, z.string().max(PTY_PLAN_ENV_MAX))
+    .refine((e) => Object.keys(e).length <= 64),
   /** Credential env names the desktop copies from its own env. */
   inherit: z.array(envNameSchema).max(16),
   files: z

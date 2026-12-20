@@ -1,0 +1,17 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000052",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "f2",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"code\":\"too_big\"}"
+        }
+      ],
+      "isError": true
+    }
+  }
+}

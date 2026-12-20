@@ -149,12 +149,27 @@ describe('pty@1 runs a plan by grant and moves bytes, sizes, exits and signals',
       () => t.bridge.write(id, enc.encode('x')),
       () => t.bridge.resize(id, SIZE),
       () => t.bridge.kill(id),
+      () => t.bridge.chat(id, 'x\n'),
       () => t.bridge.ack(id, 1),
       () => t.bridge.attach('pty-unknown'),
     ])
       expect(await call()).toEqual({ code: 'not_found' })
     expect(await t.bridge.list()).toEqual([])
     expect(t.ptys[0]?.killed).toBe(0)
+  })
+
+  it('chat appends each delivery to chat.md in the PTY’s config folder, and only for its own account', async () => {
+    t = bridgeUnderTest({ plans: { [GRANT]: planFor() } })
+    await t.bridge.account(DANA)
+    const id = await spawned(t)
+    const file = join(t.dir, 'agent-ptys', 'pty-1', 'config', 'chat.md')
+    expect(existsSync(file)).toBe(false)
+    expect(await t.bridge.chat(id, '<message from="Priya" at="t">one</message>\n')).toBeNull()
+    expect(await t.bridge.chat(id, '<message from="Dana" at="t">two</message>\n')).toBeNull()
+    expect(readFileSync(file, 'utf8')).toBe(
+      '<message from="Priya" at="t">one</message>\n<message from="Dana" at="t">two</message>\n',
+    )
+    expect(await t.bridge.chat('pty-unknown', 'x\n')).toEqual({ code: 'not_found' })
   })
 
   it('probe answers only for an allow-listed name', async () => {
@@ -443,7 +458,9 @@ describe('one utilityProcess per PTY over node-pty (here a Node child, real node
           ok: true,
           plan: planFor({
             binary: 'sh',
-            argv: ['-c', "trap '' HUP; sleep 60 & echo bg=$!; sleep 0.3; exit 0"],
+            // The agent leaves its background job and waits for a line before it exits, so the spec
+            // has attached and read the pid first (no sleep to outrun).
+            argv: ['-c', "trap '' HUP; sleep 60 & echo bg=$!; read _; exit 0"],
             env: {},
             inherit: [],
             files: [],
@@ -461,10 +478,15 @@ describe('one utilityProcess per PTY over node-pty (here a Node child, real node
     bridge.onExit((e) => exits.push(e))
     const r = await bridge.spawn(GRANT, SIZE)
     if (!('ok' in r) || !r.ok) throw new Error('not spawned')
-    await bridge.attach(r.ptyId)
-    await until(() => /bg=\d+/.test(out.join('')) || exits.length > 0)
+    // Output from before the attach comes back in `tail`, not as data events: under load the
+    // agent has often printed its pid by then.
+    const a = await bridge.attach(r.ptyId)
+    if (!('tail' in a)) throw new Error('not attached')
+    out.push(dec.decode(a.tail))
+    await until(() => /bg=\d+/.test(out.join('')))
     const bg = Number(/bg=(\d+)/.exec(out.join(''))?.[1])
     expect(bg).toBeGreaterThan(1)
+    await bridge.write(r.ptyId, enc.encode('\n'))
     await until(() => exits.length === 1)
     const alive = (): boolean => {
       try {

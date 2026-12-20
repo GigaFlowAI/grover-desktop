@@ -18,6 +18,7 @@ import {
 import type { TabsPort } from '../../contracts/tabs'
 import type { PlanChannel } from '../pty/pty-plan'
 import { createFrames, type Timers } from '../capture/frames'
+import type { FolderReader } from '../folder/folder-reader'
 import type { Log } from '../compose'
 import { guardMessage, refusalFrame } from './capability-guard'
 import { createChildPair, type ChildPairResult } from './child-pair'
@@ -67,6 +68,8 @@ export interface DeviceEnv {
   readonly pingMs?: number
   /** a view session's cookie store (Electron's in the app; memory in specs). */
   readonly cookies?: ViewCookies
+  /** `folder.read`'s held methods; absent, they are not found. */
+  readonly folder?: FolderReader
 }
 
 export interface Device {
@@ -209,6 +212,7 @@ export function createDevice(env: DeviceEnv): Device {
     log,
     version: env.version,
     view: viewHost,
+    ...(env.folder ? { folder: env.folder } : {}),
     notify: (n) => void up(n),
     stepping: (tab, on) => {
       const n = (stepping.get(tab) ?? 0) + (on ? 1 : -1)

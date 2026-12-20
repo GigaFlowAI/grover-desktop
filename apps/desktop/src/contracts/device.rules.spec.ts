@@ -25,26 +25,23 @@ import {
 const find = (name: string) => TAB_TOOLS.find((t) => t.name === name)
 
 describe('the tab tools', () => {
-  it('exactly the listed tools, and no evaluate', () => {
+  it('exactly the listed tools, no act and no evaluate', () => {
     expect([...TAB_TOOL_NAMES].sort()).toEqual(
       [
-        'click',
         'navigate',
-        'press',
         'read',
         'screenshot',
         'scroll',
-        'select',
         'snapshot',
         'tab_close',
         'tab_finish',
         'tab_list',
         'tab_open',
-        'type',
         'wait_for',
       ].sort(),
     )
-    expect(TAB_TOOL_NAMES).not.toContain('evaluate')
+    for (const n of ['click', 'type', 'select', 'press', 'evaluate'])
+      expect(TAB_TOOL_NAMES).not.toContain(n)
   })
 
   it('every tool but tab_open, tab_list takes a tab id', () => {
@@ -52,7 +49,7 @@ describe('the tab tools', () => {
       if (t.name === 'tab_open' || t.name === 'tab_list') continue
       expect(t.input.safeParse({}).success).toBe(false)
     }
-    expect(find('click')?.input.safeParse({ tab: 't1', ref: 'e3' }).success).toBe(true)
+    expect(find('read')?.input.safeParse({ tab: 't1', ref: 'e3' }).success).toBe(true)
   })
 
   it('navigate takes a url or a history step, not both and not neither', () => {
@@ -89,17 +86,18 @@ describe('readOnlyHint is honest', () => {
     'wait_for',
   ])('%s is read-only', (n) => expect(hint(n)).toBe(true))
 
-  it.each(['click', 'type', 'select', 'press'])('%s is an act (not read-only)', (n) =>
-    expect(hint(n)).toBe(false),
-  )
+  it('every listed tool is read-only; the acts are not listed', () => {
+    expect(toolsList().every((t) => t.annotations.readOnlyHint)).toBe(true)
+    for (const n of ['click', 'type', 'select', 'press']) expect(hint(n)).toBeUndefined()
+  })
 
   it('tools/list gives each tool a name, a description and a JSON input schema', () => {
     for (const t of toolsList()) {
       expect(t.description.length).toBeGreaterThan(3)
       expect(t.inputSchema).toMatchObject({ type: 'object' })
     }
-    expect(toolsList().find((t) => t.name === 'click')?.inputSchema).toMatchObject({
-      required: ['tab', 'ref'],
+    expect(toolsList().find((t) => t.name === 'snapshot')?.inputSchema).toMatchObject({
+      required: ['tab'],
     })
   })
 

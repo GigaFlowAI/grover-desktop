@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import type { PtyPlan } from '@grover/device-protocol'
 import { PTY_TAIL_MAX, PTY_UNACKED_MAX, type PtySize, type PtySpawned } from '../../contracts/pty'
 import type { IpcError } from '../../contracts/ipc'
@@ -6,7 +7,7 @@ import type { PtyAllowList } from './pty-allow-list'
 import type { PtyBridge, PtyLive as Live } from './pty-api'
 import { ptyEnv, type BaseEnv } from './pty-env'
 import { ptyEvents, safeLog, type PtyLog } from './pty-events'
-import type { PtyFolder, PtyFolders } from './pty-folders'
+import { appendChat, GROVER_CANVAS_DIR, type PtyFolder, type PtyFolders } from './pty-folders'
 import type { PtyOpen } from './pty-host-protocol'
 import type { PtyLeftoverClear } from './pty-leftovers'
 import { placePlan, type Redeemed } from './pty-plan'
@@ -72,7 +73,17 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
   let account: string | null = null
   const events = ptyEvents()
   const log = safeLog(o.log)
-  const tidy = ptyTidy({ folders: o.folders, leftovers: o.leftovers, log })
+  /** Kept session folders a spawn is starting in (not live yet). */
+  const startingIn = new Map<string, number>()
+  /** The PTYs a quit is killing: none of them keeps a folder in use. */
+  const quitting = new Set<string>()
+  const keeps = (p: Live, cwd: string): boolean =>
+    !p.ended && !quitting.has(p.id) && p.folder.kept === true && p.folder.workspace === cwd
+  /** a kept folder another PTY works in, or one is starting in: its agent's state stays. */
+  const inUse = (cwd: string, except: string): boolean =>
+    (startingIn.get(cwd) ?? 0) > 0 ||
+    [...live.values()].some((p) => p.id !== except && keeps(p, cwd))
+  const tidy = ptyTidy({ folders: o.folders, leftovers: o.leftovers, log, inUse })
   /** The bound account's PTY, else null (another account's and an unknown one look the same). */
   const mine = (ptyId: string): Live | null => {
     const p = live.get(ptyId)
@@ -113,7 +124,8 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
     let handle: PtyHandle | null = null
     let open: PtyOpen | null = null
     try {
-      folder = await o.folders.create(id)
+      folder = await o.folders.create(id, plan.session)
+      if (folder.kept) startingIn.set(folder.workspace, (startingIn.get(folder.workspace) ?? 0) + 1)
       const f = folder
       const placed = placePlan(plan, f, (root, path) => o.folders.inside(f, root, path))
       if (!placed) throw new Error('a signal file leaves its folder')
@@ -131,6 +143,12 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
       handle = await o.start(open)
     } catch {
       handle = null
+    }
+    // No await from here to `live.set`: the folder is counted as in use throughout.
+    if (folder?.kept) {
+      const n = (startingIn.get(folder.workspace) ?? 1) - 1
+      if (n > 0) startingIn.set(folder.workspace, n)
+      else startingIn.delete(folder.workspace)
     }
     if (!folder || !handle || !open) {
       if (folder) await o.folders.remove(id).catch(() => undefined)
@@ -251,6 +269,9 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
         return null
       }),
 
+    // chat lines into the session's feed file (pty-chat.ts).
+    chat: (ptyId, text) => appendChat(o.folders, mine(ptyId)?.folder, text),
+
     kill: (ptyId) =>
       now(() => {
         const p = mine(ptyId)
@@ -266,6 +287,15 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
           .filter((p) => !p.ended && p.owner === account)
           .map((p) => ({ ptyId: p.id, session: p.session, size: p.size }))
       }),
+
+    canvasOf(session) {
+      if (account === null) return null
+      let found: string | null = null
+      for (const p of live.values())
+        if (!p.ended && p.owner === account && p.session === session && p.folder.kept)
+          found = join(p.folder.workspace, GROVER_CANVAS_DIR)
+      return found
+    },
 
     ack: (ptyId, bytes) =>
       now(() => {
@@ -304,12 +334,13 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
       const deadline = sleep(deadlineMs)
       const all = new Set<Live>()
       const killNow = (): void => {
-        for (const p of live.values()) {
-          if (all.has(p)) continue
+        const fresh = [...live.values()].filter((p) => !all.has(p))
+        for (const p of fresh) {
           all.add(p)
+          quitting.add(p.id)
           p.handle.kill(true)
-          tidy.now(p.id, p.open)
         }
+        for (const p of fresh) tidy.now(p.id, p.open)
       }
       // The running ones at once, before anything is awaited; a spawn in flight finishes first
       // (one that opens now is killed as it does), within the same wait.
@@ -318,6 +349,7 @@ export function createPtyBridge(o: PtyBridgeOptions): PtyBridge {
       killNow()
       await Promise.race([Promise.all([...all].map((p) => p.handle.exited)), deadline])
       for (const p of all) ended(p, null)
+      for (const p of all) quitting.delete(p.id)
       // A quit that was cancelled leaves the app running: spawns work again.
       closing = false
     },

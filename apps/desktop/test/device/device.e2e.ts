@@ -6,12 +6,12 @@ import { fakeDeviceSocket } from '../../src/fakes'
 import { CART_URL, PAIR_LINK, fakeApi } from '../../src/main/device/testing'
 import { launchApp } from '../harness/launch'
 
-// the real device module
-// in Electron pairs with the fixture socket, answers tab_open, snapshot and click on the fixture
-// cart, settles the act with masked proof, and sends frames only while asked.
+// the real device module in Electron
+// pairs with the fixture socket, answers tab_open, snapshot and read on the fixture cart (reads
+// only, so no proof; there are no acts), and sends frames only while asked.
 const root = join(__dirname, '..', '..')
 
-test('device: pairs, answers the tab tools with proof, frames only while asked', async () => {
+test('device: pairs, answers the tab tools, frames only while asked', async () => {
   execFileSync('node', ['scripts/bundle.cjs', 'test/device/device-main.ts'], { cwd: root })
   const api = fakeApi()
   const socket = await fakeDeviceSocket({ http: api.http, accept: api.accept })
@@ -33,12 +33,12 @@ test('device: pairs, answers the tab tools with proof, frames only while asked',
     expect(open.kind).toBe('answer')
     const snap = await socket.call('tools/call', { name: 'snapshot', arguments: { tab: 't1' } })
     expect(JSON.stringify(snap)).toContain('Add Apple')
-    const click = await socket.call('tools/call', {
-      name: 'click',
+    const read = await socket.call('tools/call', {
+      name: 'read',
       arguments: { tab: 't1', ref: 'e2' },
     })
-    expect(click.kind).toBe('answer')
-    expect(JSON.stringify(click)).toContain('proof')
+    expect(read.kind).toBe('answer')
+    expect(JSON.stringify(read)).not.toContain('proof')
 
     const frames = (): number =>
       socket.notifications.filter((n) => n.method === 'notifications/grover/frame').length

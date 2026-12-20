@@ -5,6 +5,8 @@ import {
   PTY_TAIL_MAX,
   PTY_UNACKED_MAX,
   PTY_WRITE_MAX,
+  SCREEN_ARM_MS,
+  SCREEN_DISPLAYS_MAX,
   CAPABILITIES,
   BRIDGE_EVENTS,
   bridgeInfoSchema,
@@ -37,6 +39,7 @@ describe('the v1 bridge', () => {
       'canvas@1',
       'browser@1',
       'pty@1',
+      'screen@1',
     ])
     for (const c of Object.values(BRIDGE_CHANNELS)) expect(CAPABILITIES).toContain(c.capability)
   })
@@ -71,8 +74,8 @@ describe('the v1 bridge', () => {
 })
 
 describe('1.2.0 adds profile@1 and tabs.onInput, 1.3.0 a texts reason', () => {
-  it('removing session@1 was a major (2.0.0); setup.claude is additive (2.1.0)', () => {
-    expect(BRIDGE_VERSION).toBe('2.1.0')
+  it('removing session@1 was a major (2.0.0); setup.claude (2.1.0), screen@1 (2.2.0) and pty.chat (2.3.0) are additive', () => {
+    expect(BRIDGE_VERSION).toBe('2.3.0')
     expect(CAPABILITIES).not.toContain('session@1')
     expect(Object.values(BRIDGE_CHANNELS).map((c) => c.channel)).not.toContainEqual(
       expect.stringMatching(/^grover:session\./),
@@ -240,10 +243,10 @@ describe('the pty@1 contract (bridge 1.10.0)', () => {
   const C = BRIDGE_CHANNELS
   const GRANT = 'q3J9vB0xL2mN7pR4sT6uW8yZ1aC3eG5iK7oQ9dF2hJ4'
 
-  it('pty@1 has probe, spawn, attach, write, resize, kill, list and ack; app@1 gains account', () => {
+  it('pty@1 has probe, spawn, attach, write, resize, kill, list, ack and chat; app@1 gains account', () => {
     const pty = Object.values(C).filter((c) => c.capability === 'pty@1')
     expect(pty.map((c) => c.channel).sort()).toEqual(
-      ['probe', 'spawn', 'attach', 'write', 'resize', 'kill', 'list', 'ack']
+      ['probe', 'spawn', 'attach', 'write', 'resize', 'kill', 'list', 'ack', 'chat']
         .map((m) => `grover:pty.${m}@1`)
         .sort(),
     )
@@ -355,7 +358,9 @@ describe('2.1.0 adds Claude Code to setup, and probe’s needsSetup', () => {
       ['grover:setup.claudeStatus@1', 'setup@1'],
       ['grover:setup.claudeUse@1', 'setup@1'],
     ])
-    expect(CAPABILITIES).toHaveLength(8)
+    // 2.1.0 added channels to setup@1 only: eight capabilities then; screen@1 (2.2.0) is the ninth.
+    expect(CAPABILITIES).toHaveLength(9)
+    expect(CAPABILITIES.at(-1)).toBe('screen@1')
   })
 
   it('answers are a status or a reason; a path is bounded', () => {
@@ -375,5 +380,97 @@ describe('2.1.0 adds Claude Code to setup, and probe’s needsSetup', () => {
   it('a probe may say needsSetup (only true), beside found: false', () => {
     expect(ptyProbeSchema.safeParse({ found: false, needsSetup: true }).success).toBe(true)
     expect(ptyProbeSchema.safeParse({ found: false, needsSetup: false }).success).toBe(false)
+  })
+})
+
+describe('the screen@1 contract (bridge 2.2.0)', () => {
+  const screen = Object.values(BRIDGE_CHANNELS).filter((c) => c.capability === 'screen@1')
+
+  it('screen@1 has status, displays, arm, ownWindows and release on grover:screen.<method>@1, and one ended event', () => {
+    expect(screen.map((c) => c.channel).sort()).toEqual([
+      'grover:screen.arm@1',
+      'grover:screen.displays@1',
+      'grover:screen.ownWindows@1',
+      'grover:screen.release@1',
+      'grover:screen.status@1',
+    ])
+    expect(BRIDGE_EVENTS.screenEnded.channel).toBe('grover:screen.ended@1')
+    const others = Object.values(BRIDGE_EVENTS).filter((e) =>
+      e.channel.startsWith('grover:screen.'),
+    )
+    expect(others.map((e) => e.channel)).toEqual(['grover:screen.ended@1'])
+  })
+
+  it('additive: every earlier capability keeps its channels; the minor bumped', () => {
+    expect(CAPABILITIES.slice(0, 8)).toEqual([
+      'app@1',
+      'tabs@1',
+      'device@1',
+      'setup@1',
+      'profile@1',
+      'canvas@1',
+      'browser@1',
+      'pty@1',
+    ])
+    expect(BRIDGE_VERSION.split('.')[0]).toBe('2')
+    expect(Number(BRIDGE_VERSION.split('.')[1])).toBeGreaterThanOrEqual(2)
+  })
+
+  it('status answers granted, denied or not-asked, nothing else', () => {
+    const { answer } = BRIDGE_CHANNELS.screenStatus.schema
+    for (const s of ['granted', 'denied', 'not-asked'])
+      expect(answer.safeParse(s).success).toBe(true)
+    for (const s of ['not-determined', 'restricted', 'unknown', ''])
+      expect(answer.safeParse(s).success).toBe(false)
+    expect(BRIDGE_CHANNELS.screenStatus.schema.args.safeParse(undefined).success).toBe(true)
+  })
+
+  it('displays answers id, name, primary, width and height only, at most 8, no thumbnail', () => {
+    const { answer } = BRIDGE_CHANNELS.screenDisplays.schema
+    const d = { id: '1', name: 'Built-in Retina Display', primary: true, width: 1512, height: 982 }
+    expect(answer.safeParse([d]).success).toBe(true)
+    expect(answer.safeParse([{ ...d, thumbnail: 'data:image/png;base64,AA' }]).success).toBe(false)
+    expect(answer.safeParse([{ ...d, id: 'screen:1:0' }]).success).toBe(false)
+    expect(SCREEN_DISPLAYS_MAX).toBe(8)
+    expect(answer.safeParse(Array.from({ length: 8 }, () => d)).success).toBe(true)
+    expect(answer.safeParse(Array.from({ length: 9 }, () => d)).success).toBe(false)
+  })
+
+  it('arm takes a display id only, and answers armed, unknown or denied; it lapses in 10 s', () => {
+    const { args, answer } = BRIDGE_CHANNELS.screenArm.schema
+    expect(args.safeParse({ id: '69733378' }).success).toBe(true)
+    for (const bad of [{ id: 'screen:1:0' }, { id: '' }, { id: '1', audio: true }, {}])
+      expect(args.safeParse(bad).success).toBe(false)
+    for (const a of ['armed', 'unknown', 'denied']) expect(answer.safeParse(a).success).toBe(true)
+    expect(answer.safeParse('ok').success).toBe(false)
+    expect(SCREEN_ARM_MS).toBe(10_000)
+  })
+
+  it('ownWindows takes a display id and answers rectangles only', () => {
+    const { args, answer } = BRIDGE_CHANNELS.screenOwnWindows.schema
+    expect(args.safeParse({ id: '1' }).success).toBe(true)
+    expect(answer.safeParse([{ x: 0, y: 25, width: 800, height: 600 }]).success).toBe(true)
+    expect(answer.safeParse([{ x: 0, y: 0, width: 1, height: 1, title: 'Grover' }]).success).toBe(
+      false,
+    )
+  })
+
+  it('release takes nothing and answers null (ok); it joins screen@1, no new capability', () => {
+    const { args, answer } = BRIDGE_CHANNELS.screenRelease.schema
+    expect(BRIDGE_CHANNELS.screenRelease.capability).toBe('screen@1')
+    expect(args.safeParse(undefined).success).toBe(true)
+    expect(args.safeParse({ id: '1' }).success).toBe(false)
+    expect(answer.safeParse(null).success).toBe(true)
+    expect(answer.safeParse('released').success).toBe(false)
+    expect(CAPABILITIES.filter((c) => c.startsWith('screen@'))).toEqual(['screen@1'])
+    expect(BRIDGE_VERSION).toBe('2.3.0')
+  })
+
+  it('ended carries the reason only: permission, display or account', () => {
+    const { payload } = BRIDGE_EVENTS.screenEnded
+    for (const why of ['permission', 'display', 'account'])
+      expect(payload.safeParse(why).success).toBe(true)
+    for (const why of ['stop', 'reload', { why: 'account' }])
+      expect(payload.safeParse(why).success).toBe(false)
   })
 })

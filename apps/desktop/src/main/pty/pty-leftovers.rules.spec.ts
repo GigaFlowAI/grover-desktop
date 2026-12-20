@@ -269,6 +269,18 @@ describe('the developer, 2026-12-16: a PTY that ended leaves nothing of itself i
     expect(logs).toEqual([])
   })
 
+  it('a session in its kept Grover-home folder leaves nothing in Claude Code’s state either, its folder kept', () => {
+    const kept = join(home, '.grover', 'sessions', 'as_3f2b1c0d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
+    const open = { ...opened('/Users/dana/.local/bin/claude'), cwd: kept }
+    const globalFile = join(home, '.claude.json')
+    const text = plantHome(join(home, '.claude'), globalFile, open.cwd)
+    const logs: string[] = []
+    ptyLeftovers((e) => logs.push(e)).now(open)
+    expect(existsSync(join(home, '.claude', 'projects', encoded(open.cwd)))).toBe(false)
+    expect(readFileSync(globalFile, 'utf8')).toBe(without(text, open.cwd))
+    expect(logs).toEqual([])
+  })
+
   it('a binary with no rule leaves everything', async () => {
     const open = opened('/bin/sh')
     const globalFile = join(home, '.claude.json')

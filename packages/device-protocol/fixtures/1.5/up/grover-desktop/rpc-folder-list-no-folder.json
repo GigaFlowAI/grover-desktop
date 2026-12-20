@@ -1,0 +1,17 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000051",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "f1",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"code\":\"no_folder\"}"
+        }
+      ],
+      "isError": true
+    }
+  }
+}

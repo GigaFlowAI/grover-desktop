@@ -1,23 +1,22 @@
 import type { EventEmitter } from 'node:events'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app as electronApp } from 'electron'
 import { MODULES, compose, createPorts, type DesktopModule } from '../compose'
 import { QUIT_CLOSE_MS } from '../device/socket'
 import { createPtyModule } from './module'
 import { PTY_KILL_ALL_MS } from './pty-bridge'
-import { PTY_ENV_ALLOW_LIST, ptyEnv } from './pty-env'
+import { PTY_CANVAS_PORTS, PTY_ENV_ALLOW_LIST, canvasPortFrom, ptyEnv } from './pty-env'
 import { createPtyFolders, fileMode } from './pty-folders'
 import type { MainToPty, PtyMainSide, PtyToMain } from './pty-host-protocol'
-import { bridgeUnderTest, fakeAllowList, planFor, until, type BridgeUnderTest } from './testing'
+import {
+  bridgeUnderTest,
+  fakeAllowList,
+  planFor,
+  removeTree,
+  until,
+  type BridgeUnderTest,
+} from './testing'
 
 // Each PTY's session folder (workspace and config, 0700; files 0600), written from the plan and
 // deleted when the PTY ends; the launch sweep; the quit; and the agent's environment.
@@ -36,7 +35,7 @@ const GRANT = 'q3J9vB0xL2mN7pR4sT6uW8yZ1aC3eG5iK7oQ9dF2hJ4'
 const SIZE = { cols: 80, rows: 24 }
 const mode = (p: string): number => statSync(p).mode & 0o777
 
-afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
+afterAll(() => removeTree(app.getPath('userData')))
 
 describe('a fresh session folder per PTY, private, written from the plan', () => {
   let t: BridgeUnderTest
@@ -180,6 +179,20 @@ describe('the agent’s environment', () => {
     expect(env['HOME']).toBe('/home/dana')
     for (const n of ['NODE_OPTIONS', 'LD_PRELOAD', 'BASH_ENV', 'DYLD_INSERT_LIBRARIES', 'lower'])
       expect(env[n]).toBeUndefined()
+  })
+
+  it('PORT is the session’s canvas port, as on the box; a plan never sets it; loopback range only', () => {
+    const plan = { inherit: ['PORT'], env: { PORT: '1', CLAUDE_CONFIG_DIR: '/c' } }
+    expect(ptyEnv({ ...base, PORT: '2' }, plan, null)['PORT']).toBeUndefined()
+    expect(ptyEnv(base, plan, null, 47100)).toMatchObject({
+      PORT: '47100',
+      CLAUDE_CONFIG_DIR: '/c',
+    })
+    expect(PTY_CANVAS_PORTS).toEqual({ first: 47100, last: 47999 })
+    for (const bad of [4100, 47099, 48000, 47100.5])
+      expect(() => ptyEnv(base, plan, null, bad)).toThrow('outside 47100–47999')
+    expect(canvasPortFrom([], 47100, 47999)).toBe(47100)
+    expect(canvasPortFrom([47100, 47101, 47103], 47100, 47999)).toBe(47102)
   })
 })
 

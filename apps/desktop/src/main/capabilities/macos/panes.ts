@@ -7,4 +7,6 @@ export const PANE_URLS: Readonly<Record<SetupPane, string>> = {
   full_disk_access: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
   automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
   login_items: 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension',
+  // Screen Recording, for `screen@1`.
+  screen_recording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
 }

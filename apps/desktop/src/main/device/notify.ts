@@ -8,12 +8,9 @@ import {
 } from '../../contracts/device'
 import type { TabEvent } from '../../contracts/tabs'
 import type { Masker } from '../capture/mask'
-import { MASK } from '../capture/mask'
 
 // what is told to the API about every call and every
 // tab change. Only ids and one masked line go up; a page's text never does.
-
-const LINE_MAX = 80
 
 /** A URL as origin and path only: no query, no fragment, no credentials. */
 export function plainUrl(url: string): string {
@@ -27,7 +24,7 @@ export function plainUrl(url: string): string {
 
 const clip = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
-/** The one-line summary of a call, masked: text typed into a secret field is `•••`. */
+/** The one-line summary of a call, masked: a secret the tab has seen is `•••`. */
 export function summaryOf(
   tool: string,
   args: Readonly<Record<string, unknown>>,
@@ -35,19 +32,8 @@ export function summaryOf(
 ): string {
   const str = (k: string): string => (typeof args[k] === 'string' ? args[k] : '')
   const ref = str('ref')
-  const secret = masker?.isSecretRef(ref) ?? false
   const text = (s: string): string => (masker ? masker.text(s) : s)
-  const quoted = (s: string): string =>
-    secret ? MASK : `"${clip(text(s).replace(/\s+/g, ' '), LINE_MAX)}"`
   switch (tool) {
-    case 'click':
-      return `click ${ref}`
-    case 'type':
-      return `type ${ref} ${quoted(str('text'))}${args['submit'] === true ? ' and submit' : ''}`
-    case 'select':
-      return `select ${ref} ${quoted(str('value'))}`
-    case 'press':
-      return `press ${clip(str('key'), 40)}`
     case 'tab_open':
       return `open ${plainUrl(str('url'))}`
     case 'navigate':

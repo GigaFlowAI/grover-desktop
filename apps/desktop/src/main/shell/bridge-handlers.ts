@@ -11,6 +11,7 @@ import {
   type PtyData,
   type PtyExit,
   type PtySignal,
+  type ScreenEnded,
   type TabId,
   type TabView,
 } from '../../contracts/bridge'
@@ -30,6 +31,7 @@ import type { ProfileBridge } from '../device/view/profile-bridge'
 import type { ClaudeCode } from '../pty/claude-code'
 import type { PtyBridge } from '../pty/pty-bridge'
 import { unsupportedPtyBridge } from '../pty/pty-unsupported'
+import { unsupportedScreenBridge, type ScreenBridge } from '../screen/screen-api'
 import type { SetupPort, TextsSetup } from '../setup/setup'
 import { accountReason, createAppAccount, type AppAccount } from './app-account'
 import type { PageAccountHook } from './page-account'
@@ -60,6 +62,8 @@ export interface BridgeEnv {
   readonly ptys?: PtyBridge
   /** `setup.claude`; absent, its calls answer `unsupported`. */
   readonly claude?: ClaudeCode | null
+  /** `screen@1` (macOS); absent, every screen call answers `unsupported`. */
+  readonly screen?: ScreenBridge
   readonly log?: IpcLog
   readonly now?: () => number
 }
@@ -108,6 +112,8 @@ export interface Bridge {
   onPtyData(fn: (d: PtyData) => void): () => void
   onPtyExit(fn: (e: PtyExit) => void): () => void
   onPtySignal(fn: (s: PtySignal) => void): () => void
+  /** a live screen track ended outside the page (why only). */
+  onScreenEnded(fn: (why: ScreenEnded) => void): () => void
   /**
    * The main view's page went; its PTY attachments are dropped, the PTYs run on, and the account
    * is unknown until the next page names it.
@@ -120,8 +126,9 @@ export interface Bridge {
 export function createBridge(env: BridgeEnv): Bridge {
   const placer = createPlacer({ ...env.placement, tabs: env.tabs })
   const ptys = env.ptys ?? unsupportedPtyBridge()
-  // One binding: `app.account` sets it; the PTYs follow.
-  const account = createAppAccount([ptys])
+  const screen = env.screen ?? unsupportedScreenBridge()
+  // One binding: `app.account` sets it; the PTYs and the screen's tracks follow.
+  const account = createAppAccount([ptys, screen])
   const allow = allowMainFrameOf(env.origin)
   const make = <A, R>(
     def: BridgeChannel<A, R>,
@@ -155,6 +162,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     ...canvasHandlers(env.canvas, make),
     ...browserHandlers(env.browser ?? null, make),
     ...ptyHandlers(ptys, account, make),
+    ...screenHandlers(screen, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const onInput = (fn: (id: TabId) => void): (() => void) => {
@@ -176,6 +184,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     onPtyData: (fn) => ptys.onData(fn),
     onPtyExit: (fn) => ptys.onExit(fn),
     onPtySignal: (fn) => ptys.onSignal(fn),
+    onScreenEnded: (fn) => screen.onEnded(fn),
     dropPage: () => account.dropPage(),
     pageAccount: account.pageAccount,
   }
@@ -199,9 +208,26 @@ export function ptyHandlers(
     make(C.ptyAttach, ({ ptyId }) => ptys.attach(ptyId)),
     make(C.ptyWrite, ({ ptyId, bytes }) => ptys.write(ptyId, bytes)),
     make(C.ptyResize, ({ ptyId, size }) => ptys.resize(ptyId, size)),
+    make(C.ptyChat, ({ ptyId, text }) => ptys.chat(ptyId, text)),
     make(C.ptyKill, ({ ptyId }) => ptys.kill(ptyId)),
     make(C.ptyList, () => ptys.list()),
     make(C.ptyAck, ({ ptyId, bytes }) => ptys.ack(ptyId, bytes)),
+  ]
+}
+
+/**
+ * `screen@1`, behind the main view's top frame like every bridge call: `make` checks the
+ * sender (the per-call origin check) and zod both ways. The screen share decides; with
+ * none (not macOS), every call answers `unsupported`. Shared with `fakeBridgeHost`.
+ */
+export function screenHandlers(screen: ScreenBridge, make: Make): Array<[ChannelName, IpcHandler]> {
+  const C = BRIDGE_CHANNELS
+  return [
+    make(C.screenStatus, () => screen.status()),
+    make(C.screenDisplays, () => screen.displays()),
+    make(C.screenArm, ({ id }) => screen.arm(id)),
+    make(C.screenOwnWindows, ({ id }) => screen.ownWindows(id)),
+    make(C.screenRelease, () => screen.release()),
   ]
 }
 

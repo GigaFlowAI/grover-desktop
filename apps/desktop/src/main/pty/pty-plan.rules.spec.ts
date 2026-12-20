@@ -1,4 +1,9 @@
-import { PTY_PLAN_DIRS, PTY_PLAN_FRAME, type PtyPlanAskFrame } from '@grover/device-protocol'
+import {
+  PTY_PLAN_ARG_MAX,
+  PTY_PLAN_DIRS,
+  PTY_PLAN_FRAME,
+  type PtyPlanAskFrame,
+} from '@grover/device-protocol'
 import { rig, type Rig } from '../device/testing'
 import { createPlanRedeemer, placeFolders, placePlan, type PlanChannel } from './pty-plan'
 import type { PtyFolder } from './pty-folders'
@@ -102,6 +107,19 @@ describe('spawn redeems a launch grant over the device socket', () => {
       ok: false,
     })
     expect(c.sent).toEqual([])
+  })
+
+  it('a plan whose prompt argument is 32,000 characters is redeemed; one longer is refused', async () => {
+    for (const [n, ok] of [
+      [PTY_PLAN_ARG_MAX, true],
+      [PTY_PLAN_ARG_MAX + 1, false],
+    ] as const) {
+      const c = channel()
+      const out = createPlanRedeemer({ channel: () => c.ch, uuid: () => RID })(GRANT)
+      const plan = planFor({ argv: ['--append-system-prompt', 'a'.repeat(n)] })
+      c.answer({ type: PTY_PLAN_FRAME, rid: RID, plan })
+      await expect(out).resolves.toEqual(ok ? { ok: true, plan } : { ok: false })
+    }
   })
 
   it.each([

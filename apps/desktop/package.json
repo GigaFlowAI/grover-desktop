@@ -1,6 +1,6 @@
 {
   "name": "@grover/desktop",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "private": true,
   "description": "Grover desktop: a thin Electron shell that gives the Grover web app real browser tabs and runs texts on your Mac.",
   "scripts": {
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@grover/device-protocol": "workspace:*",
-    "ws": "^8.22.0",
+    "ws": "^8.23.0",
     "zod": "^4.4.3"
   },
   "optionalDependencies": {

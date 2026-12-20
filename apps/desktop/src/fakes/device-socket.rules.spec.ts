@@ -93,7 +93,7 @@ describe('call plays the relay', () => {
   it('a drop mid-call at the relay rejects the call and the fake sees no device', async () => {
     const c = await dial()
     c.on('message', () => sock.drop())
-    await expect(sock.call('tools/call', { name: 'click' })).rejects.toThrow(/dropped/)
+    await expect(sock.call('tools/call', { name: 'snapshot' })).rejects.toThrow(/dropped/)
     expect(sock.connected()).toBe(false)
   })
 
@@ -117,9 +117,9 @@ describe('notifications and frames', () => {
     note('notifications/grover/step', {
       tab: 't1',
       callId: 'c1',
-      tool: 'click',
+      tool: 'read',
       state: 'started',
-      summary: 'Clicking',
+      summary: 'read e2',
     })
     await sock.waitForNotification('notifications/grover/step')
     expect(sock.notifications.map((n) => n.method)).toEqual([

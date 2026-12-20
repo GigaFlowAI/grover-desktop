@@ -13,8 +13,8 @@ import { settle } from '../capture/settle'
 import type { Log } from '../compose'
 
 // the tab tools, as the cloud calls them.
-// Reads (`readOnlyHint: true`) change nothing and carry no proof; acts settle with one.
-// A stale ref is refused and no input is sent. There is no `evaluate`.
+// Every tool is a read (`readOnlyHint: true`): it changes nothing and carries no proof.
+// There are no acts and no `evaluate`.
 
 /** A screenshot answer is base64 in `data` (200,000 characters at most), so its JPEG stays small. */
 const SCREENSHOT_SHOT = { ...FRAME_SHOT, quality: 60, maxBytes: 140 * 1024 } as const
@@ -140,7 +140,7 @@ export function createTools(d: ToolsDeps): Tools {
           tab,
         )
       default: {
-        // read, scroll, wait_for, click, type, select, press: the same names as the port's actions
+        // read, scroll, wait_for: the same names as the port's actions
         const rest = { ...a }
         delete (rest as { tab?: unknown }).tab
         return settled(await act({ type: name, ...rest } as TabAction), tab)

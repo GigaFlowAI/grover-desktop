@@ -1,6 +1,6 @@
-import { TAB_TOOLS, toolCallResultSchema, LOCAL_FRAME_MAX } from '../../contracts/device'
-import type { CaptureOptions, TabAction, TabsPort } from '../../contracts/tabs'
-import { fakeTabs, FAKE_JPEG_BASE64 } from '../../fakes'
+import { TAB_TOOLS, toolCallResultSchema } from '../../contracts/device'
+import type { TabsPort } from '../../contracts/tabs'
+import { fakeTabs } from '../../fakes'
 import { createTools } from './tools'
 import { CART, CART_URL, rig, type Rig } from './testing'
 
@@ -54,12 +54,13 @@ describe('the tab tools', () => {
       expect(toolCallResultSchema.safeParse(out.result).success).toBe(true)
       expect([name, out.result.isError ?? false]).toEqual([name, false])
     }
-    expect(TAB_TOOLS.map((t) => t.name)).toContain('press')
+    for (const act of ['click', 'type', 'select', 'press'])
+      expect(TAB_TOOLS.map((t) => t.name)).not.toContain(act)
   })
 
   it('bad arguments are `invalid`, and a tab that is not there is `not_found`', async () => {
     const { tools } = setup()
-    expect((await tools.call('click', { tab: 't1' })).code).toBe('invalid')
+    expect((await tools.call('scroll', { tab: 't1' })).code).toBe('invalid')
     expect((await tools.call('snapshot', { tab: 'nope' })).code).toBe('not_found')
     expect((await tools.call('tab_open', { title: 'x', url: 'file:///etc/passwd' })).code).toBe(
       'invalid',
@@ -67,8 +68,8 @@ describe('the tab tools', () => {
   })
 })
 
-describe('reads and acts', () => {
-  it('reads answer with no proof; acts answer with one', async () => {
+describe('reads only', () => {
+  it('reads answer with no proof', async () => {
     const { tools, open } = setup()
     const tab = await open()
     for (const [name, args] of [
@@ -79,26 +80,32 @@ describe('reads and acts', () => {
     ] as const) {
       expect((await tools.call(name, args)).result.structuredContent?.proof).toBeUndefined()
     }
-    const acts: [string, Record<string, unknown>][] = [
+  })
+
+  it('an act is an unknown tool and sends no input', async () => {
+    const { tools, tabs, open } = setup()
+    const tab = await open()
+    const inputsBefore = tabs.inputs.length
+    for (const [name, args] of [
       ['click', { tab, ref: 'e2' }],
       ['type', { tab, ref: 'e1', text: 'x' }],
       ['select', { tab, ref: 'e2', value: 'm' }],
       ['press', { tab, key: 'Enter' }],
-    ]
-    for (const [name, args] of acts) {
+    ] as const) {
       const out = await tools.call(name, args)
-      expect([name, out.result.structuredContent?.proof !== undefined]).toEqual([name, true])
+      expect([name, out.code]).toEqual([name, 'unknown_tool'])
     }
+    expect(tabs.inputs).toHaveLength(inputsBefore)
   })
 })
 
 describe('a stale ref is refused', () => {
-  it('after a navigation the old ref is stale_ref and no input is sent', async () => {
+  it('after a navigation the old ref is stale_ref and nothing is sent', async () => {
     const { tools, tabs, open } = setup()
     const tab = await open()
     await tools.call('navigate', { tab, history: 'reload' }) // every ref is stale now
     const inputsBefore = tabs.inputs.length
-    const out = await tools.call('click', { tab, ref: 'e2' })
+    const out = await tools.call('read', { tab, ref: 'e2' })
     expect(out.result.isError).toBe(true)
     expect(out.code).toBe('stale_ref')
     expect(out.result.structuredContent).toBeUndefined()
@@ -107,7 +114,7 @@ describe('a stale ref is refused', () => {
 
   it('a tab id nobody opened is not_found, with no input and no idle timer', async () => {
     const { tools, tabs } = setup()
-    const out = await tools.call('click', { tab: 'nope', ref: 'e2' })
+    const out = await tools.call('read', { tab: 'nope', ref: 'e2' })
     expect(out.code).toBe('not_found')
     expect(tabs.inputs).toHaveLength(0)
   })
@@ -115,68 +122,13 @@ describe('a stale ref is refused', () => {
   it('a ref never seen in a snapshot is stale_ref too', async () => {
     const { tools, tabs, open } = setup()
     const tab = await open()
-    expect((await tools.call('type', { tab, ref: 'e77', text: 'x' })).code).toBe('stale_ref')
-    expect(tabs.inputs).toHaveLength(0)
-  })
-})
-
-describe('an act answers with links and proof', () => {
-  it('links name the page, the proof has before, after and a diff', async () => {
-    const { tools, open } = setup()
-    const tab = await open()
-    const out = await tools.call('click', { tab, ref: 'e2' })
-    const a = out.result.structuredContent
-    expect(a?.links).toEqual([{ label: 'Cart', href: CART_URL }])
-    expect(a?.proof?.before.jpeg).toBe(FAKE_JPEG_BASE64)
-    expect(a?.proof?.diff).toEqual([])
-  })
-})
-
-describe('the answer stays under the socket’s frame limit', () => {
-  it('an answer too large for one frame loses its proof, is logged, and still answers', async () => {
-    const huge = 'A'.repeat(900_000)
-    const { tools, open, log } = setup((tabs) => ({
-      capture: async (id: string, o: CaptureOptions) => {
-        const c = await tabs.capture(id, o)
-        return c.ok ? { ...c, jpeg: huge } : c
-      },
-    }))
-    const tab = await open()
-    const out = await tools.call('click', { tab, ref: 'e2' })
-    // the contract caps one JPEG at 300 KB (≈ 400,000 base64 characters): this one is over
-    expect(out.result.structuredContent?.proof).toBeUndefined()
-    expect(JSON.stringify(out.result).length).toBeLessThan(LOCAL_FRAME_MAX)
-    expect(log).toHaveBeenCalledWith('proof_missing', expect.anything())
+    const inputsBefore = tabs.inputs.length
+    expect((await tools.call('read', { tab, ref: 'e77' })).code).toBe('stale_ref')
+    expect(tabs.inputs).toHaveLength(inputsBefore)
   })
 })
 
 describe('masking is before anything leaves', () => {
-  const echo = (): ((t: TabsPort) => Partial<TabsPort>) => (tabs) => {
-    let typed = ''
-    return {
-      act: async (id: string, a: TabAction) => {
-        if (a.type === 'type') typed = a.text
-        const r = await tabs.act(id, a)
-        return r.ok ? { ...r, data: `you typed ${typed}` } : r
-      },
-      capture: async (id: string, o: CaptureOptions) => {
-        const c = await tabs.capture(id, o)
-        return c.ok && o.ref
-          ? { ...c, landmark: [`- textbox "Password" [ref=e1]: ${typed}`, `- text "${typed}"`] }
-          : c
-      },
-    }
-  }
-
-  it('text typed into a password field is ••• in the answer, diff and summary', async () => {
-    const { tools, open } = setup(echo())
-    const tab = await open()
-    const out = await tools.call('type', { tab, ref: 'e1', text: 'hunter2' })
-    expect(JSON.stringify(out.result)).not.toContain('hunter2')
-    expect(out.result.structuredContent?.data).toBe('you typed •••')
-    expect(JSON.stringify(out.result.structuredContent?.proof?.diff)).toContain('•••')
-  })
-
   it('the snapshot a person’s Grover reads has the value masked', async () => {
     const { tools, open } = setup((tabs) => ({
       snapshot: async (id: string) => {
@@ -194,7 +146,7 @@ describe('masking is before anything leaves', () => {
 })
 
 describe('the tools over the socket', () => {
-  it('tools/call tab_open, snapshot and click over the device socket', async () => {
+  it('tools/call tab_open, snapshot and read over the device socket', async () => {
     r = await rig()
     await r.pair()
     const open = await r.socket.call('tools/call', {
@@ -204,13 +156,13 @@ describe('the tools over the socket', () => {
     expect(open.kind).toBe('answer')
     const snap = await r.socket.call('tools/call', { name: 'snapshot', arguments: { tab: 't1' } })
     expect(JSON.stringify(snap)).toContain('Add Apple')
-    const click = await r.socket.call('tools/call', {
-      name: 'click',
+    const read = await r.socket.call('tools/call', {
+      name: 'read',
       arguments: { tab: 't1', ref: 'e2' },
     })
-    if (click.kind !== 'answer') throw new Error('click was not answered')
-    const result = click.message.result
-    expect(toolCallResultSchema.parse(result).structuredContent?.proof).toBeDefined()
+    if (read.kind !== 'answer') throw new Error('read was not answered')
+    const result = read.message.result
+    expect(toolCallResultSchema.parse(result).structuredContent?.proof).toBeUndefined()
     expect(r.socket.rejected).toEqual([])
   })
 })

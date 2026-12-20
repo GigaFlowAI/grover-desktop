@@ -147,7 +147,8 @@ function ownPath(path: string, sessionId: string): boolean {
     isAbsolute(path) &&
     normalize(path) === path &&
     !path.split('/').includes('..') &&
-    basename(path).includes(sessionId)
+    // Claude Code spells every character but a letter or a digit as `-` in a folder's name.
+    basename(path).includes(sessionId.replace(/[^a-zA-Z0-9]/g, '-'))
   )
 }
 
@@ -279,11 +280,13 @@ export async function clearPtyLeftovers(
   p: LeftoverPty,
   log: LeftoverLog,
   rules = PTY_LEFTOVERS,
+  inUse: () => boolean = () => false,
 ): Promise<void> {
   const rule = Object.prototype.hasOwnProperty.call(rules, p.binary) ? rules[p.binary] : undefined
   if (!rule) return
   const l = rule({ workspaceDir: p.workspaceDir, env: p.env })
   await groupGone(p.pid, GROUP_GONE_MS)
+  if (inUse()) return
   clearLeftovers(l, { id: p.id, workspaceDir: p.workspaceDir }, log)
 }
 
@@ -320,13 +323,20 @@ export function clearOrphanLeftovers(
 export interface PtyLeftoverClear {
   /** At once (a quit, which removes the folder right after): the agent was just killed. */
   now(open: PtyOpen): void
-  /** Once the PTY's process group is gone (an exit); the folder is removed after. */
-  whenGone(open: PtyOpen, pid: number): Promise<void>
+  /**
+   * Once the PTY's process group is gone (an exit); the folder is removed after. `inUse` is asked
+   * after that wait: a kept folder another PTY of the same session works in keeps its state.
+   */
+  whenGone(open: PtyOpen, pid: number, inUse?: () => boolean): Promise<void>
 }
 
-/** The PTY as the bridge opened it: `<dir>/<id>/workspace` is its cwd, its binary the file's name. */
+/**
+ * The PTY as the bridge opened it: its cwd is `<dir>/<id>/workspace`, or a kept session folder
+ * `~/.grover/sessions/<session>`, whose own name is the id its leftovers carry; its binary
+ * is the file's name.
+ */
 const leftoverPty = (open: PtyOpen, pid: number): LeftoverPty => ({
-  id: basename(dirname(open.cwd)),
+  id: basename(open.cwd) === 'workspace' ? basename(dirname(open.cwd)) : basename(open.cwd),
   binary: basename(open.file),
   workspaceDir: open.cwd,
   env: open.env,
@@ -341,6 +351,6 @@ export function ptyLeftovers(log: LeftoverLog, rules = PTY_LEFTOVERS): PtyLeftov
       if (!rule) return
       clearLeftovers(rule({ workspaceDir: p.workspaceDir, env: p.env }), p, log)
     },
-    whenGone: (open, pid) => clearPtyLeftovers(leftoverPty(open, pid), log, rules),
+    whenGone: (open, pid, inUse) => clearPtyLeftovers(leftoverPty(open, pid), log, rules, inUse),
   }
 }

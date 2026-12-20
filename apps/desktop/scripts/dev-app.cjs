@@ -469,6 +469,11 @@ async function assembleApp({ flavour, origin, version, electron, app, stage }) {
   fs.mkdirSync(path.join(own, 'dist'), { recursive: true })
   for (const f of ['main.js', 'preload.js', 'canvas-preload.js', 'pty-host.js'])
     fs.copyFileSync(path.join(stage, f), path.join(own, 'dist', f))
+  // the box's canvas server, as bundle.cjs copied it.
+  if (fs.existsSync(path.join(stage, 'canvas-server')))
+    fs.cpSync(path.join(stage, 'canvas-server'), path.join(own, 'dist', 'canvas-server'), {
+      recursive: true,
+    })
   // node-pty beside the bundle, which requires it at run time.
   copyNodePty(path.join(own, 'node_modules', 'node-pty'))
   fs.cpSync(path.join(DESKTOP, 'static'), path.join(own, 'static'), { recursive: true })

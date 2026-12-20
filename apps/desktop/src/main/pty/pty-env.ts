@@ -29,6 +29,26 @@ export const PTY_LOADER_ENV: readonly RegExp[] = [
 /** What every agent's terminal says it is. */
 export const PTY_TERM = 'xterm-256color'
 
+/** the env var the session's canvas port is in, for the agent as on the box. Host-set. */
+export const PTY_PORT_ENV = 'PORT'
+
+/** a Mac's canvas ports, on loopback only, clear of the usual dev servers' ports. */
+export const PTY_CANVAS_PORTS = { first: 47100, last: 47999 } as const
+
+/**
+ * the session's port: the lowest of `first`–`last` not in `taken` (held by another
+ * session, or found in use when tried); null when every one is.
+ */
+export function canvasPortFrom(
+  taken: Iterable<number>,
+  first: number,
+  last: number,
+): number | null {
+  const held = new Set(taken)
+  for (let port = first; port <= last; port++) if (!held.has(port)) return port
+  return null
+}
+
 /** An env name a plan may use at all. */
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/
 
@@ -38,16 +58,19 @@ const allowListed = (name: string): boolean =>
   (PTY_ENV_ALLOW_LIST as readonly string[]).includes(name)
 const loader = (name: string): boolean => PTY_LOADER_ENV.some((re) => re.test(name))
 const planMay = (name: string): boolean =>
-  ENV_NAME.test(name) && !allowListed(name) && !loader(name)
+  ENV_NAME.test(name) && !allowListed(name) && !loader(name) && name !== PTY_PORT_ENV
 
 /**
  * The agent's whole environment: the allow-list from `base` (with `path`, the login PATH, in place
- * of the desktop's own when known), TERM, the plan's `inherit` names from `base`, then its `env`.
+ * of the desktop's own when known), TERM, the plan's `inherit` names from `base`, then its `env`,
+ * then PORT when the session has a canvas port (a plan never sets it). A port outside
+ * {@link PTY_CANVAS_PORTS} throws.
  */
 export function ptyEnv(
   base: BaseEnv,
   plan: { readonly inherit: readonly string[]; readonly env: Readonly<Record<string, string>> },
   path?: string | null,
+  port?: number,
 ): Record<string, string> {
   const out: Record<string, string> = {}
   for (const name of PTY_ENV_ALLOW_LIST) {
@@ -61,5 +84,12 @@ export function ptyEnv(
     if (v && planMay(name)) out[name] = v
   }
   for (const [name, v] of Object.entries(plan.env)) if (planMay(name)) out[name] = v
+  if (port !== undefined) {
+    if (!Number.isInteger(port) || port < PTY_CANVAS_PORTS.first || port > PTY_CANVAS_PORTS.last)
+      throw new Error(
+        `canvas port ${port} is outside ${PTY_CANVAS_PORTS.first}–${PTY_CANVAS_PORTS.last}`,
+      )
+    out[PTY_PORT_ENV] = String(port)
+  }
   return out
 }

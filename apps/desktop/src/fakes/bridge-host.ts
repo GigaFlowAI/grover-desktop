@@ -34,6 +34,7 @@ import {
   browserHandlers,
   canvasHandlers,
   ptyHandlers,
+  screenHandlers,
   setupHandlers,
   claudeHandlers,
 } from '../main/shell/bridge-handlers'
@@ -41,8 +42,17 @@ import { createAppAccount, type AppAccount } from '../main/shell/app-account'
 import type { ClaudeCode } from '../main/pty/claude-code'
 import type { PtyBridge } from '../main/pty/pty-bridge'
 import { unsupportedPtyBridge } from '../main/pty/pty-unsupported'
+import { unsupportedScreenBridge, type ScreenBridge } from '../main/screen/screen-api'
 import { createSetup, type SetupPort } from '../main/setup/setup'
-import { appApi, browserApi, canvasApi, profileApi, ptyApi, setupApi } from '../preload/api'
+import {
+  appApi,
+  browserApi,
+  canvasApi,
+  profileApi,
+  ptyApi,
+  screenApi,
+  setupApi,
+} from '../preload/api'
 import type { PersonTabs } from '../main/browser/person-tabs'
 import { fakePersonTabs } from './browser'
 import { fakeCanvasViews } from './canvas'
@@ -73,6 +83,8 @@ export interface FakeBridgeHostOptions {
   readonly ptys?: PtyBridge
   /** `setup.claude`. Default: none here (every call answers `unsupported`). */
   readonly claude?: ClaudeCode
+  /** `screen@1`. Default: none here (every call answers `unsupported`). */
+  readonly screen?: ScreenBridge
 }
 
 export interface FakeBridgeHost {
@@ -121,7 +133,8 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     })
   const browser = o.browser ?? fakePersonTabs()
   const ptys = o.ptys ?? unsupportedPtyBridge()
-  const account = createAppAccount([ptys])
+  const screen = o.screen ?? unsupportedScreenBridge()
+  const account = createAppAccount([ptys, screen])
   let shownId: TabId | null = null
   const refused: ChannelName[] = []
   const mainFrame: IpcSender = { url: `${origin}/canvas`, isMainFrame: true }
@@ -177,6 +190,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     ...canvasHandlers(canvas, make),
     ...browserHandlers(browser, make),
     ...ptyHandlers(ptys, account, make),
+    ...screenHandlers(screen, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const invoke: FakeBridgeHost['invoke'] = (channel, raw, sender = mainFrame) => {
@@ -247,6 +261,12 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
         return () => undefined
       }),
       app: appApi(call),
+      // screen@1's event also goes only to the app's main view.
+      screen: screenApi(call, (channel, fn) => {
+        if (!allowMainFrameOf(origin)(sender) || channel !== BRIDGE_EVENTS.screenEnded.channel)
+          return () => undefined
+        return screen.onEnded((why) => fn(why))
+      }),
     }
   }
 

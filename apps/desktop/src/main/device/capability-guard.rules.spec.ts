@@ -25,7 +25,7 @@ describe('the desktop guards its own calls', () => {
     expect(guardMessage(off, call('snapshot'))).toMatchObject({ kind: 'answer' })
     const paused = tabsManifest()
     paused.capabilities['browser.tabs']!.paused = true
-    expect(guardMessage(paused, call('click'))).toEqual({
+    expect(guardMessage(paused, call('read'))).toEqual({
       kind: 'failure',
       failure: { code: 'device_paused' },
     })

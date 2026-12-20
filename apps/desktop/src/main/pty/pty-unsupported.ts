@@ -10,6 +10,7 @@ export function unsupportedPtyBridge(): PtyBridge {
     attach: unsupported,
     write: unsupported,
     resize: unsupported,
+    chat: unsupported,
     kill: unsupported,
     list: unsupported,
     ack: unsupported,
@@ -20,5 +21,6 @@ export function unsupportedPtyBridge(): PtyBridge {
     dropPage: () => undefined,
     killAll: () => Promise.resolve(),
     liveIds: () => [],
+    canvasOf: () => null,
   }
 }

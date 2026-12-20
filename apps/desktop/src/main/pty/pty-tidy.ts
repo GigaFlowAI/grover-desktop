@@ -18,11 +18,14 @@ export function ptyTidy(o: {
   readonly folders: PtyFolders
   readonly leftovers?: PtyLeftoverClear | undefined
   readonly log: (event: string) => void
+  /** A kept session folder a PTY other than `except` works in (or is starting in) now: its state stays. */
+  readonly inUse?: (cwd: string, except: string) => boolean
 }): PtyTidy {
+  const inUse = o.inUse ?? (() => false)
   return {
     now(id, open) {
       try {
-        o.leftovers?.now(open)
+        if (!inUse(open.cwd, id)) o.leftovers?.now(open)
       } catch {
         o.log('pty_leftovers_failed')
       }
@@ -30,7 +33,7 @@ export function ptyTidy(o: {
     },
     later: (id, open, pid) =>
       Promise.resolve()
-        .then(() => o.leftovers?.whenGone(open, pid))
+        .then(() => o.leftovers?.whenGone(open, pid, () => inUse(open.cwd, id)))
         .catch(() => o.log('pty_leftovers_failed'))
         .then(() => o.folders.remove(id))
         .catch(() => o.log('pty_folder_remove_failed')),

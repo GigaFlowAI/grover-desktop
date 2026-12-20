@@ -32,6 +32,12 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     load: () => import('./tabs/provider'),
   },
   {
+    // an agent session's working folder, read by the server.
+    ids: ['folder.read'],
+    platforms: ['macos', 'windows', 'linux'],
+    load: () => import('./folder/provider'),
+  },
+  {
     ids: ['texts.read', 'texts.send', 'texts.watch'],
     platforms: ['macos'],
     setupAreas: ['texts'],

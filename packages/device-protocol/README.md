@@ -2,7 +2,7 @@
 
 The one contract between the Grover platform and a person's own device: the Grover desktop app
 and its Messages part. Pairing, the device socket's frames, and the machine-capability manifest
-and catalog. It imports `zod` only, has no private dependency, and is public under Apache-2.0.
+and catalog. It imports `zod` (and `ignore`, for the canvas folder rule) only, has no private dependency, and is public under Apache-2.0.
 
 ```text
 device ── POST /local/pair · /local/token · …/child-pair (pairing.ts) ──────────► Grover platform
@@ -17,7 +17,9 @@ device ◄─ rpc { tools/call view_* } (1.3, browser.view; held, never listed) 
 device ── agent_session.heartbeat { sessionId } every 60 s per live session (1.4) ─► readDeviceFrame
 device ── pty.plan { rid, grant } (1.4; a local agent session's launch grant) ──► readDeviceFrame
 device ◄─ pty.plan { rid, plan } or { rid, refused: 'grant' } (1.4) ─ readServerFrame ── server
+device ◄─ rpc { tools/call folder_list | folder_read } (1.5, folder.read; held, never listed) ─ server
 device ◄─ rpc { callId, message } ─ readServerFrame ─────────────────────────────── server
+device ═ wss …/local/canvas-tunnel: binary frames (canvas-tunnel.ts) ═════════════ server
 ```
 
 ## Rules
@@ -57,7 +59,7 @@ device ◄─ rpc { callId, message } ─ readServerFrame ───────�
 
 | Name                                                          | What                                                                                                                  |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `CAPABILITY_IDS`, `CapabilityId`                              | `browser.tabs`, `texts.read`, `texts.send`, `texts.watch`, `browser.view` (1.3)                                       |
+| `CAPABILITY_IDS`, `CapabilityId`                              | `browser.tabs`, `texts.read`, `texts.send`, `texts.watch`, `browser.view` (1.3), `folder.read` (1.5)                  |
 | `CAPABILITIES`, `CapabilityEntry`                             | Per id: `version`, `platforms`, `permissions`, `tools`, `methods` (never allow-listed), `frames`, `vendor`, `summary` |
 | `DESKTOP_VENDOR`, `TEXTS_VENDOR`                              | `grover-desktop`, `imessage`                                                                                          |
 | `isCapabilityId(id)`                                          | Whether this build's catalog knows an id                                                                              |
@@ -111,6 +113,7 @@ device ◄─ rpc { callId, message } ─ readServerFrame ───────�
 | `ptyGrantSchema`                                 | A launch grant: base64url, 32 to 128 characters; one use, within 60 s of the session's start                                                                      |
 | `PTY_PLAN_DIRS`                                  | The placeholder folders a plan is built with (`/__grover__/workspace`, `/__grover__/config`); the desktop replaces them in argv, env values and file text         |
 | `ptyPlanSchema`, `PtyPlan`                       | `{ session, binary, argv, env, inherit, files, signals }`: what the desktop spawns; no prompt text, no credential (`inherit` names env the desktop copies itself) |
+| `PTY_PLAN_ARG_MAX`, `PTY_PLAN_ENV_MAX`           | The longest one argv entry (32,000 characters, from 8,000 on 2026-12-20: Claude Code's whole prompt is one argument) and one env value (8,000) may be             |
 | `ptyPlanAskFrameSchema`, `PtyPlanAskFrame`       | Device → server `{ type: 'pty.plan', rid, grant }`                                                                                                                |
 | `ptyPlanAnswerFrameSchema`, `PtyPlanAnswerFrame` | Server → device `{ type: 'pty.plan', rid, plan }` or `{ type: 'pty.plan', rid, refused: 'grant' }`, exactly one                                                   |
 
@@ -144,14 +147,69 @@ What the first-run pages and the Grover desktop app share for `window.groverDesk
 
 ### Tools (`tools/`)
 
-| File       | Names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `texts.ts` | `IMESSAGE_READ_TOOLS` and each input schema, `IMESSAGE_LIMITS`, `IMESSAGE_QUERY_MAX`, `MESSAGE_CURSOR`, `ConversationSummary`, `TextMessage`, `ChangesAnswer`, `UNREADABLE_MESSAGE`; the held send: `IMESSAGE_SEND_METHOD`, `imessageSendInput`, `imessageSendOutcome` and their generic `LOCAL_SEND_*` names                                                                                                                                                                                                                                                                                                                                   |
-| `tabs.ts`  | `TAB_TOOL_NAMES`, `TabToolName`; the `tab` and `step` notifications: `TAB_NOTICE_METHOD`, `STEP_NOTICE_METHOD`, `tabNoticeSchema`, `stepNoticeSchema` (`outcome` on a settled `tab_finish`, 1.1), `tabNotificationSchema`, `stepNotificationSchema`, and the tolerant `readTabNotice(message)`; 1.2: `TAB_FRAME_LIMITS`, `TAB_PROOF_LIMITS`, `base64Length`, `FRAME_NOTICE_METHOD`, `FRAMES_REQUEST_METHOD`, `frameNoticeSchema`, `framesRequestSchema` and their notifications, the tolerant `readFrameNotice(message)`; a tool's answer `tabAnswerSchema` with an act's `tabProofSchema`, read by the server with `readTabAnswer(structured)` |
-| `view.ts`  | 1.3, `browser.view` (Grover's view hosted on the desktop): `VIEW_METHODS` (held methods, never tools), `VIEW_INPUTS` and `VIEW_ANSWERS` (strict, per method), `VIEW_FAILURE_CODES`, `viewFailureSchema`, `viewResult` (the desktop's answer), the tolerant `readViewAnswer(method, result)`, `VIEW_PAGES_MAX`, `VIEW_SNAPSHOT_LIMITS`, `VIEW_PLAN_MAX`, `VIEW_PROFILES` and the page, snapshot, input and site-state schemas                                                                                                                                                                                                            |
-| `links.ts` | `toolLinkSchema`, `ToolLink`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| File        | Names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `texts.ts`  | `IMESSAGE_READ_TOOLS` and each input schema, `IMESSAGE_LIMITS`, `IMESSAGE_QUERY_MAX`, `MESSAGE_CURSOR`, `ConversationSummary`, `TextMessage`, `ChangesAnswer`, `UNREADABLE_MESSAGE`; the held send: `IMESSAGE_SEND_METHOD`, `imessageSendInput`, `imessageSendOutcome` and their generic `LOCAL_SEND_*` names                                                                                                                                                                                                                                                                                                                                                                                               |
+| `tabs.ts`   | `TAB_TOOL_NAMES`, `TabToolName`; the `tab` and `step` notifications: `TAB_NOTICE_METHOD`, `STEP_NOTICE_METHOD`, `tabNoticeSchema`, `stepNoticeSchema` (`outcome` on a settled `tab_finish`, 1.1), `tabNotificationSchema`, `stepNotificationSchema`, and the tolerant `readTabNotice(message)`; 1.2: `TAB_FRAME_LIMITS`, `TAB_PROOF_LIMITS`, `base64Length`, `FRAME_NOTICE_METHOD`, `FRAMES_REQUEST_METHOD`, `frameNoticeSchema`, `framesRequestSchema` and their notifications, the tolerant `readFrameNotice(message)`; a tool's answer `tabAnswerSchema` with an act's `tabProofSchema`, read by the server with `readTabAnswer(structured)`                                                             |
+| `view.ts`   | 1.3, `browser.view` (Grover's view hosted on the desktop): `VIEW_METHODS` (held methods, never tools), `VIEW_INPUTS` and `VIEW_ANSWERS` (strict, per method), `VIEW_FAILURE_CODES`, `viewFailureSchema`, `viewResult` (the desktop's answer), the tolerant `readViewAnswer(method, result)`, `VIEW_PAGES_MAX`, `VIEW_SNAPSHOT_LIMITS`, `VIEW_PLAN_MAX`, `VIEW_PROFILES` and the page, snapshot, input and site-state schemas                                                                                                                                                                                                                                                                        |
+| `folder.ts` | 1.5, `folder.read`: `FOLDER_METHODS` (`folder_list`, `folder_read`; held methods, never tools), `FOLDER_INPUTS` (strict; `folder_read`'s optional `serve: true` is the canvas app's read, which skips `.gitignore`) and `FOLDER_ANSWERS` (strict), `FOLDER_LIMITS` (2000 entries, 16 levels, 300-character paths, 1 MiB a read, 10 s a call), `FOLDER_FAILURE_CODES`, `folderFailureSchema`, `folderEntrySchema`, `folderSessionSchema`, `folderPath(raw)` (a path inside the folder or null), `folderResult` (the desktop's answer), `isFolderMethod`, the tolerant `readFolderAnswer(method, result)` |
+| `links.ts`  | `toolLinkSchema`, `ToolLink`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `JsonValue` (`json.ts`) types the open parts of a frame.
+
+### The canvas folder rule (`canvas-folder.ts`)
+
+What a channel sees of a coding session's folder (`~/.grover/sessions/<id>/`) on every host: only
+its `canvas/` subfolder, no dotfile, no `node_modules`, no symlink, and nothing its `.gitignore`
+files exclude (matched by the `ignore` package; a `.gitignore` that can't be read whole hides its
+folder). The cloud box and the desktop's folder capability both use it, so a channel sees the
+same files of a session on either host.
+
+| Name                                     | What                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `SESSIONS_HOME`, `CANVAS_FOLDER`         | `.grover/sessions` (under the host user's home), `canvas`                                      |
+| `canvasPath(raw)`                        | A path inside `canvas/` in its one spelling, or null (no dot part, no `..`, no `node_modules`) |
+| `GitignoreFile`, `gitignoreRules(files)` | The folder's `.gitignore` files (`dir` relative to `canvas/`, `text` or null) as one matcher   |
+| `ignored(rules, path, isDir)`            | Whether git's rules exclude the path or a folder above it                                      |
+| `canvasEntries(raw, gitignores)`         | The listed entries a channel may see (files and folders only)                                  |
+| `canvasReadable(path, gitignores)`       | Whether one file may be read (what `canvasEntries` would list)                                 |
+
+### The egress allow-list (`egress.ts`)
+
+Where a running canvas app may connect, on every host: an
+allow-list of public unicast. Both hosts' egress proxies (the desktop's per-session proxy and the
+box's) resolve a name once, ask `egressVerdict` about every address, and dial only the verdict's
+`address`.
+
+| Name                                                                                    | What                                                                                                                                                             |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `egressVerdict(addresses, hostAddresses)`                                               | `{ ok: true, address }` (the one to dial) or `{ ok: false, reason, address }`; refused if any address isn't public or is the host's own (CIDRs)                  |
+| `egressAllowed(addresses, hostAddresses)`                                               | `egressVerdict(...).ok`                                                                                                                                          |
+| `ipPublic(address)`, `embeddedIpv4(address)`                                            | One address against the allow-list (IANA special-purpose registries; IPv6 only inside 2000::/3); the IPv4 in a mapped, compatible, NAT64, 6to4 or Teredo address |
+| `egressName(raw)`, `egressTarget(host)`                                                 | A name the proxy may resolve (no `.local`, single-label or other private suffix, no numeric last label); a host as a literal address, a name, or refused         |
+| `egressPortAllowed(port)`, `EGRESS_PORTS`, `EGRESS_LIMITS`                              | 80 and 443 only; 50 connections and 5 MB/s per session                                                                                                           |
+| `EGRESS_REFUSED_V4`, `EGRESS_REFUSED_V6`, `EGRESS_GLOBAL_V6`, `EGRESS_REFUSED_SUFFIXES` | The tables                                                                                                                                                       |
+| `ipBytes(raw)`, `parseCidr(raw)`, `dialAddress(raw)`                                    | The address reader                                                                                                                                               |
+
+### The canvas tunnel (`canvas-tunnel.ts`)
+
+A desktop's second socket, `wss …/local/canvas-tunnel`, opened with its device access token (the
+device socket's door: no Origin, else 403; no valid token, 401). It carries a canvas app's HTTP
+bytes between the API and the app's server on the Mac, in binary
+frames shaped like the stream relay's chunks: `[kind u8][stream u32][seq u32][payload ≤ 64 KB]`.
+Both ends use these rules.
+
+| Name                                                                | What                                                                                                                                                                 |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CANVAS_TUNNEL_PATH`                                                | `/local/canvas-tunnel`                                                                                                                                               |
+| `TUNNEL_LIMITS`                                                     | 64 KB a frame; credit 256 KB a stream, 4 MB a tunnel; 64 / 16 / 8 streams a tunnel / canvas / person; 2 and 4 MB/s up; idle 120 s; ping 30 s                         |
+| `TUNNEL_HEADER_BYTES`, `TUNNEL_FRAME_MAX`, `TUNNEL_STREAM_MAX`      | 9, 9 + 64 KB, u32                                                                                                                                                    |
+| `TUNNEL_FRAME_KINDS`, `TunnelFrame`, `UnknownTunnelFrame`           | `open` (API → Mac: a session id, no host or port), `data`, `credit` (u32), `end`, `reset` (a reason), `control` (API → Mac, stream 0: `restart` or `stop` a session) |
+| `TUNNEL_RESET_REASONS`, `TUNNEL_CONTROL_VERBS`, `TUNNEL_SESSION_ID` | `no-server`, `not-yours`, `too-many`, `closed`; `restart`, `stop`; an `agent_session` id's shape                                                                     |
+| `encodeTunnelFrame(frame)`, `readTunnelFrame(bytes)`                | Strict send (throws); tolerant receive (null for a malformed frame, `unknown` for a kind this build doesn't know)                                                    |
+| `tunnelKindFrom(kind, 'api' \| 'mac')`                              | Whether that side may send the kind                                                                                                                                  |
+| `nextTunnelSeq(n)`, `tunnelPayloads(bytes)`                         | `seq` counts each side's frames on one socket from 0 (u32, wrapping); bytes cut into 64 KB payloads                                                                  |
+| `TunnelSendCredit`, `TunnelReceiveCredit`                           | The sender's book (nothing beyond credit; a stream starts at 0) and the receiver's (grants within 256 KB a stream, 4 MB a tunnel)                                    |
 
 ## Fixtures
 
@@ -163,6 +221,7 @@ fixtures/1.1/                     what 1.1 adds: the quitting frame, tab_finish'
 fixtures/1.2/                     what 1.2 adds: a tab's frame notification, the frames ask, its welcome
 fixtures/1.3/                     what 1.3 adds: browser.view's calls and answers, its manifest and welcome
 fixtures/1.4/                     what 1.4 adds: the agent session heartbeat, the pty.plan ask, its plan and refusal, its welcome
+fixtures/1.5/                     what 1.5 adds: folder.read's calls, answers and refusals, its manifest and welcome
 fixtures/future/                  frames from a newer side: unknown fields, frames and capabilities
 ```
 

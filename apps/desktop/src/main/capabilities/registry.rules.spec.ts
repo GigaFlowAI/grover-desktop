@@ -120,7 +120,7 @@ describe('one registry', () => {
 
 describe('absent, not denied', () => {
   it.each(['windows', 'linux'] as const)(
-    'on %s the manifest keys are exactly browser.tabs and browser.view, and setup has no texts',
+    'on %s the manifest keys are exactly browser.tabs, browser.view and folder.read, and setup has no texts',
     async (platform) => {
       const { providers } = withFakeMac()
       const caps = await startCapabilities(ctx(platform), {
@@ -130,7 +130,11 @@ describe('absent, not denied', () => {
       const m = caps.manifest()
       expect(manifestSchema.safeParse(m).success).toBe(true)
       expect(m.platform).toBe(platform)
-      expect(Object.keys(m.capabilities).sort()).toEqual(['browser.tabs', 'browser.view'])
+      expect(Object.keys(m.capabilities).sort()).toEqual([
+        'browser.tabs',
+        'browser.view',
+        'folder.read',
+      ])
       expect(caps.texts).toBeNull()
       expect(setupAreasFor(platform)).toEqual([])
       expect(caps.menu()).toEqual([])
@@ -144,6 +148,7 @@ describe('absent, not denied', () => {
     expect(Object.keys(m.capabilities).sort()).toEqual([
       'browser.tabs',
       'browser.view',
+      'folder.read',
       'texts.read',
     ])
     expect(m.capabilities['texts.read']?.via).toBe(TEXTS_VENDOR)

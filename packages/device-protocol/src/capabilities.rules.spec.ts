@@ -21,13 +21,14 @@ const FIXTURES = join(__dirname, '..', 'fixtures')
 const kept = readdirSync(FIXTURES).filter((d) => /^\d+\.\d+$/.test(d))
 
 describe('the capability catalog', () => {
-  it('the five ids, area.verb, unique, each with its version, platforms, permissions, tools, methods, frames and vendor', () => {
+  it('the six ids, area.verb, unique, each with its version, platforms, permissions, tools, methods, frames and vendor', () => {
     expect(CAPABILITY_IDS).toEqual([
       'browser.tabs',
       'texts.read',
       'texts.send',
       'texts.watch',
       'browser.view',
+      'folder.read',
     ])
     expect(new Set(CAPABILITY_IDS).size).toBe(CAPABILITY_IDS.length)
     expect(Object.keys(CAPABILITIES).sort()).toEqual([...CAPABILITY_IDS].sort())
@@ -53,7 +54,11 @@ describe('the capability catalog', () => {
       expect(CAPABILITIES[id]).toMatchObject({ platforms: ['macos'], vendor: TEXTS_VENDOR })
     expect(CAPABILITIES['texts.read'].permissions).toEqual(['full_disk_access'])
     expect(CAPABILITIES['texts.send'].permissions).toEqual(['automation_messages'])
-    expect(capabilitiesRunBy(DESKTOP_VENDOR)).toEqual(['browser.tabs', 'browser.view'])
+    expect(capabilitiesRunBy(DESKTOP_VENDOR)).toEqual([
+      'browser.tabs',
+      'browser.view',
+      'folder.read',
+    ])
     // the view host's methods are held: no tool of it can be allow-listed.
     expect(CAPABILITIES['browser.view']).toMatchObject({
       platforms: ['macos', 'windows', 'linux'],

@@ -24,16 +24,17 @@ describe('the relayed MCP methods, for tab tools only', () => {
     })
   })
 
-  it('a started step never carries typed text, even for a ref not yet known as secret', async () => {
+  it('an act is not a tool, and nothing it would type goes up', async () => {
     const { socket } = await ready()
     await socket.call('tools/call', {
       name: 'tab_open',
       arguments: { title: 'Cart', url: 'https://shop.example/cart' },
     })
-    await socket.call('tools/call', {
+    const typed = await socket.call('tools/call', {
       name: 'type',
       arguments: { tab: 't1', ref: 'e1', text: 'hunter2' },
     })
+    expect(JSON.stringify(typed)).toContain('unknown_tool')
     expect(JSON.stringify(socket.notifications)).not.toContain('hunter2')
   })
 
@@ -78,7 +79,7 @@ describe('the relayed MCP methods, for tab tools only', () => {
 })
 
 describe('tools/list is honest about readOnlyHint', () => {
-  it('reads are true, click, type, select and press are false', async () => {
+  it('every tool listed is a read (true); no act is listed', async () => {
     const { socket } = await ready()
     const m = msg(await socket.call('tools/list')) as {
       result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] }
@@ -97,15 +98,11 @@ describe('tools/list is honest about readOnlyHint', () => {
       read: true,
       scroll: true,
       wait_for: true,
-      click: false,
-      type: false,
-      select: false,
-      press: false,
     })
   })
 
   it('the hello carries the same list', async () => {
     const { socket } = await ready()
-    expect(socket.hellos[0]?.tools).toHaveLength(14)
+    expect(socket.hellos[0]?.tools).toHaveLength(10)
   })
 })

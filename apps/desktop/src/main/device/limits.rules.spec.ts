@@ -59,7 +59,7 @@ describe('limits on the device', () => {
           jsonrpc: '2.0',
           id: i,
           method: 'tools/call',
-          params: { name: 'click', arguments: { tab: 't1', ref: 'e1' } },
+          params: { name: 'read', arguments: { tab: 't1', ref: 'e1' } },
         },
         `c${i}`,
       )

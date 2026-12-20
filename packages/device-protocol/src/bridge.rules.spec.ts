@@ -42,7 +42,12 @@ describe('the setup@1 shapes', () => {
   })
 
   it('openSettings takes only the fixed panes; each maps a catalog permission or Login Items', () => {
-    expect([...SETUP_PANES]).toEqual(['full_disk_access', 'automation', 'login_items'])
+    expect([...SETUP_PANES]).toEqual([
+      'full_disk_access',
+      'automation',
+      'login_items',
+      'screen_recording',
+    ])
     for (const p of TEXTS_PERMISSIONS) expect(SETUP_PANES).toContain(PERMISSION_PANES[p])
   })
 

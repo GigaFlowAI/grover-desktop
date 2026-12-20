@@ -190,8 +190,17 @@ describe('node-pty is packaged, unpacked, universal and signed', () => {
       'node_modules/node-pty/**',
       '!node_modules/node-pty/{src,deps,third_party,scripts,typings}/**',
       '!node_modules/node-pty/prebuilds/win32-*/**',
+      'dist/canvas-server/**',
     ])
-    expect(mac.asarUnpack).toEqual(['node_modules/node-pty/**'])
+    expect(mac.asarUnpack).toEqual(['node_modules/node-pty/**', 'dist/canvas-server/**'])
+  })
+
+  it('the mac app carries the canvas server unpacked (the bundled Node runs it); no other target does', () => {
+    expect(mac.files).toContain('dist/canvas-server/**')
+    expect(mac.asarUnpack).toContain('dist/canvas-server/**')
+    expect(config['files']).not.toContain('dist/canvas-server/**')
+    const script = readFileSync(join(BUILD, '..', 'scripts', 'dev-app.cjs'), 'utf8')
+    expect(script).toContain("path.join(stage, 'canvas-server')")
   })
 
   it('both halves of the universal build have node-pty’s binaries, so the merge leaves them be', () => {

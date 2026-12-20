@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 360, "skipBlankLines": true, "skipComments": true }] -- 2026-12-16: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0) */
+/* eslint max-lines: ["error", { "max": 380, "skipBlankLines": true, "skipComments": true }] -- 2026-12-18: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0), screen@1 (2.2.0) */
 import { z } from 'zod'
 import {
   setupDragArgsSchema,
@@ -38,6 +38,7 @@ import {
   ptyListedSchema,
   ptyProbeArgsSchema,
   ptyProbeSchema,
+  ptyChatArgsSchema,
   ptyResizeArgsSchema,
   ptySignalSchema,
   ptySpawnArgsSchema,
@@ -46,10 +47,22 @@ import {
   type AppApi,
   type PtyApi,
 } from './pty'
+import {
+  SCREEN_DISPLAYS_MAX,
+  SCREEN_WINDOWS_MAX,
+  screenArmedSchema,
+  screenDisplaySchema,
+  screenEndedSchema,
+  screenIdArgsSchema,
+  screenRectSchema,
+  screenStatusSchema,
+  type ScreenApi,
+} from './screen'
 
 export * from './browser'
 export * from './claude-code'
 export * from './pty'
+export * from './screen'
 
 // the seam between the web app
 // and the desktop. The web app owns every pixel of UI; the bridge only lets it put a native tab
@@ -77,7 +90,11 @@ export * from './pty'
 // 2.1.0: `setup.claude`, Claude Code on this computer (find it,
 // or take the path the person gives, and remember it); `pty.probe` may answer `needsSetup` when
 // nothing is remembered. Additive: a page tests for `setup.claude`, so a 2.0 shell shows no row.
-export const BRIDGE_VERSION = '2.1.0' // semver; minor = additive, major = breaking
+// 2.2.0: `screen@1`, one display for the page's `getDisplayMedia`
+// with Grover's windows hidden from it; setup@1's pane list gains `screen_recording`. Additive: a
+// page tests `supports('screen@1')`, so a 2.1 shell shows no share button.
+// 2.3.0: `pty.chat`, chat lines appended to a PTY's `chat.md`.
+export const BRIDGE_VERSION = '2.3.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([
@@ -89,6 +106,7 @@ export const capabilitySchema = z.enum([
   'canvas@1',
   'browser@1',
   'pty@1',
+  'screen@1',
 ])
 export type Capability = z.infer<typeof capabilitySchema>
 export const CAPABILITIES: readonly Capability[] = capabilitySchema.options
@@ -172,6 +190,7 @@ export interface GroverDesktop {
   readonly browser: BrowserApi
   readonly pty: PtyApi
   readonly app: AppApi
+  readonly screen: ScreenApi
 }
 
 /** what the canvas tab is asked to open: the open chat and the keyed URL the API minted. */
@@ -368,9 +387,25 @@ export const BRIDGE_CHANNELS = {
   ptyAttach: def('pty', 'attach', 'pty@1', { args: ptyIdArgsSchema, answer: ptyAttachedSchema }),
   ptyWrite: def('pty', 'write', 'pty@1', { args: ptyWriteArgsSchema, answer: ok }),
   ptyResize: def('pty', 'resize', 'pty@1', { args: ptyResizeArgsSchema, answer: ok }),
+  ptyChat: def('pty', 'chat', 'pty@1', { args: ptyChatArgsSchema, answer: ok }),
   ptyKill: def('pty', 'kill', 'pty@1', { args: ptyIdArgsSchema, answer: ok }),
   ptyList: def('pty', 'list', 'pty@1', { args: none, answer: z.array(ptyListedSchema).max(64) }),
   ptyAck: def('pty', 'ack', 'pty@1', { args: ptyAckArgsSchema, answer: ok }),
+  screenStatus: def('screen', 'status', 'screen@1', { args: none, answer: screenStatusSchema }),
+  screenDisplays: def('screen', 'displays', 'screen@1', {
+    args: none,
+    answer: z.array(screenDisplaySchema).max(SCREEN_DISPLAYS_MAX),
+  }),
+  screenArm: def('screen', 'arm', 'screen@1', {
+    args: screenIdArgsSchema,
+    answer: screenArmedSchema,
+  }),
+  screenOwnWindows: def('screen', 'ownWindows', 'screen@1', {
+    args: screenIdArgsSchema,
+    answer: z.array(screenRectSchema).max(SCREEN_WINDOWS_MAX),
+  }),
+  // the page stopped its track; joins screen@1 itself (2.2.0 never shipped).
+  screenRelease: def('screen', 'release', 'screen@1', { args: none, answer: ok }),
 } as const
 
 /** The `setup@1` channels a capability provider brings; without one they answer `unsupported`. */
@@ -399,6 +434,8 @@ export const BRIDGE_EVENTS = {
   ptyExit: { channel: channelName('pty', 'exit', 1), payload: ptyExitSchema },
   /** pty@1: a file the plan declared in the PTY's config folder was touched (its name only). */
   ptySignal: { channel: channelName('pty', 'signal', 1), payload: ptySignalSchema },
+  /** screen@1: a live track ended outside the page (why only), to the main view only. */
+  screenEnded: { channel: channelName('screen', 'ended', 1), payload: screenEndedSchema },
 } as const
 
 /** a rect with no area, or wholly outside the viewport, hides instead of showing. */

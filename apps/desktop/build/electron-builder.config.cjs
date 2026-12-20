@@ -23,6 +23,8 @@
 /** Where node-pty's files land in the mac app. */
 const NODE_PTY = 'node_modules/node-pty'
 const NODE_PTY_UNPACKED = `Contents/Resources/app.asar.unpacked/${NODE_PTY}`
+/** the canvas server's files in the mac app (a Mac-only power, `canvas@1`). */
+const CANVAS_SERVER = 'dist/canvas-server/**'
 
 module.exports = {
   appId: 'ai.trygrover.desktop',
@@ -77,8 +79,11 @@ module.exports = {
       `${NODE_PTY}/**`,
       `!${NODE_PTY}/{src,deps,third_party,scripts,typings}/**`,
       `!${NODE_PTY}/prebuilds/win32-*/**`,
+      // the box's canvas server and its listen preload
+      // (scripts/bundle.cjs copies them), run by the bundled Node, which can't read an asar.
+      CANVAS_SERVER,
     ],
-    asarUnpack: [`${NODE_PTY}/**`],
+    asarUnpack: [`${NODE_PTY}/**`, CANVAS_SERVER],
   },
   win: { target: [{ target: 'nsis', arch: ['x64'] }] },
   linux: { target: [{ target: 'AppImage', arch: ['x64'] }], category: 'Network' },

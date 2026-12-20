@@ -7,7 +7,7 @@ import { BUILD } from '../shell/build-flavour'
 import { allowedBinaries, createAllowList, loginPath, type PtyAllowList } from './pty-allow-list'
 import { CLAUDE_BINARY, createClaudeCode, fileClaudeStore, type ClaudeCode } from './claude-code'
 import { createPtyBridge, type PtyBridge } from './pty-bridge'
-import { createPtyFolders } from './pty-folders'
+import { createPtyFolders, ensureGroverHome, GROVER_HOME_DIR } from './pty-folders'
 import { clearOrphanLeftovers, ptyLeftovers } from './pty-leftovers'
 import { electronPtyLauncher } from './pty-launcher'
 import { createPlanRedeemer, type PlanChannel } from './pty-plan'
@@ -17,7 +17,8 @@ import { openPty, type PtyLauncher } from './pty-process'
 // as the `ptys` port. A grant is redeemed over the device socket (the device module's `ptyPlans`
 // port, registered later, so it is looked up at each spawn). At launch it deletes every session
 // folder a crash or a forced quit left, with what each agent left outside it; no PTY outlives the
-// app.
+// app. it makes the Grover home (`~/.grover`) at launch, and a Start makes it again when
+// it's gone; each session works in its kept folder there, which no sweep or stop deletes.
 
 export interface PtyModuleOptions {
   /** How each PTY's process starts. Default: an Electron utilityProcess. */
@@ -56,7 +57,9 @@ export function createPtyModule(o: PtyModuleOptions = {}): DesktopModule {
     name: 'pty',
     register(deps) {
       const dir = join(app.getPath('userData'), 'agent-ptys')
-      const folders = createPtyFolders(dir)
+      const groverHome = join(app.getPath('home'), GROVER_HOME_DIR)
+      const folders = createPtyFolders(dir, { groverHome })
+      void ensureGroverHome(groverHome).catch(() => deps.log('grover_home_failed'))
       const leftLog = (event: string): void => deps.log(event)
       try {
         // No PTY is live yet: every folder here is a leftover, and so is what its agent left.

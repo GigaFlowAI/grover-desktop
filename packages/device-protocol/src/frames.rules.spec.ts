@@ -4,6 +4,7 @@ import {
   agentSessionHeartbeatFrameSchema,
   deviceFrameSchema,
   helloFrameSchema,
+  LOCAL_FRAME_MAX,
   manifestFrameSchema,
   quittingFrameSchema,
   readDeviceFrame,
@@ -12,7 +13,9 @@ import {
 } from './frames'
 import * as protocol from './index'
 import {
+  PTY_PLAN_ARG_MAX,
   PTY_PLAN_DIRS,
+  PTY_PLAN_ENV_MAX,
   ptyGrantSchema,
   ptyPlanAnswerFrameSchema,
   ptyPlanAskFrameSchema,
@@ -64,7 +67,7 @@ describe('hello and updates, one mechanism', () => {
     )
   })
 
-  it.each([...up('1.0'), ...up('1.1'), ...up('1.2'), ...up('1.3'), ...up('1.4')])(
+  it.each([...up('1.0'), ...up('1.1'), ...up('1.2'), ...up('1.3'), ...up('1.4'), ...up('1.5')])(
     '%s is a frame a device sends (strict)',
     (f) => {
       expect(deviceFrameSchema.safeParse(read(f)).error).toBeUndefined()
@@ -100,6 +103,7 @@ describe('hello and updates, one mechanism', () => {
     ...list('1.2/down'),
     ...list('1.3/down'),
     ...list('1.4/down'),
+    ...list('1.5/down'),
   ])('%s is a frame a server sends (strict)', (f) => {
     expect(serverFrameSchema.safeParse(read(f)).error).toBeUndefined()
   })
@@ -208,6 +212,23 @@ describe('pty.plan, a launch grant redeemed for a plan (1.4)', () => {
       workspace: '/__grover__/workspace',
       config: '/__grover__/config',
     })
+  })
+
+  it('one argv entry may be 32,000 characters (it was 8,000); one env value stays at 8,000', () => {
+    const plan = ptyPlanSchema.parse(answer['plan'])
+    expect(PTY_PLAN_ARG_MAX).toBe(32_000)
+    expect(PTY_PLAN_ENV_MAX).toBe(8_000)
+    const arg = (n: number) => ({ ...plan, argv: ['--append-system-prompt', 'a'.repeat(n)] })
+    expect(ptyPlanSchema.safeParse(arg(8_001)).success).toBe(true)
+    expect(ptyPlanSchema.safeParse(arg(PTY_PLAN_ARG_MAX)).success).toBe(true)
+    expect(ptyPlanSchema.safeParse(arg(PTY_PLAN_ARG_MAX + 1)).success).toBe(false)
+    const env = (n: number) => ({ ...plan, env: { GROVER_X: 'a'.repeat(n) } })
+    expect(ptyPlanSchema.safeParse(env(PTY_PLAN_ENV_MAX)).success).toBe(true)
+    expect(ptyPlanSchema.safeParse(env(PTY_PLAN_ENV_MAX + 1)).success).toBe(false)
+    // The whole frame stays far under the socket's 2 MB frame limit.
+    const frame = { ...answer, plan: arg(PTY_PLAN_ARG_MAX) }
+    expect(readServerFrame(frame as never)).toMatchObject({ ok: true })
+    expect(JSON.stringify(frame).length).toBeLessThan(LOCAL_FRAME_MAX / 10)
   })
 
   it('both sides read pty.plan tolerantly: unknown fields stripped, malformed unreadable', () => {

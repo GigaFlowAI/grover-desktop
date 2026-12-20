@@ -4,6 +4,7 @@ import { openExternal } from './navigation'
 import { popupVerdict, windowOpenVerdict, type TrustedOrigins } from './origins.rules'
 import { MAIN_PARTITION } from './secure-view.rules'
 import { secureView } from './secure-view'
+import { announceWindow } from './window-created'
 
 // `window.open` from the main view. An OAuth origin opens a
 // child window (same partition so the session lands in the app, no preload, sandboxed); any other
@@ -19,7 +20,9 @@ export function attachPopups(
   const children = new Set<BaseWindow>()
 
   const openChild = (url: string): void => {
-    const child = new BaseWindow({ parent, width: 520, height: 720, title: 'Sign in' })
+    const child = announceWindow(
+      new BaseWindow({ parent, width: 520, height: 720, title: 'Sign in' }),
+    )
     const view: WebContentsView = secureView({ partition: MAIN_PARTITION }) // no preload
     child.contentView.addChildView(view)
     const fit = (): void => {

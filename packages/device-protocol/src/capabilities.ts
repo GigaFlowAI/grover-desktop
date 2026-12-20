@@ -1,4 +1,5 @@
 import type { Permission, Platform } from './os'
+import { FOLDER_METHODS } from './tools/folder'
 import { FRAMES_REQUEST_METHOD, TAB_TOOL_NAMES } from './tools/tabs'
 import { IMESSAGE_SEND_METHOD } from './tools/texts'
 import { VIEW_METHODS } from './tools/view'
@@ -22,6 +23,7 @@ export const CAPABILITY_IDS = [
   'texts.send',
   'texts.watch',
   'browser.view',
+  'folder.read',
 ] as const
 export type CapabilityId = (typeof CAPABILITY_IDS)[number]
 
@@ -57,7 +59,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityEntry>> = {
     methods: [FRAMES_REQUEST_METHOD],
     frames: [],
     vendor: DESKTOP_VENDOR,
-    summary: 'Opens, reads and acts on web pages in tabs of the Grover desktop app.',
+    summary: 'Opens and reads web pages in tabs of the Grover desktop app.',
   },
   'texts.read': {
     version: 1,
@@ -102,6 +104,19 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityEntry>> = {
     frames: [],
     vendor: DESKTOP_VENDOR,
     summary: "Hosts Grover's view: pages the person watches, acted on only by a plan they confirm.",
+  },
+  // the server reads the working folder of
+  // an agent session on this computer that its host shared. Held methods, never allow-listed;
+  // read-only, confined to that folder.
+  'folder.read': {
+    version: 1,
+    platforms: ['macos', 'windows', 'linux'],
+    permissions: [],
+    tools: [],
+    methods: FOLDER_METHODS,
+    frames: [],
+    vendor: DESKTOP_VENDOR,
+    summary: 'Reads the working folder of an agent session on this computer that its host shared.',
   },
 }
 

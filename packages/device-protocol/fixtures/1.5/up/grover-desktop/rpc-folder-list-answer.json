@@ -1,0 +1,16 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000051",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "f1",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"entries\":[{\"path\":\"assets\",\"kind\":\"dir\",\"size\":null},{\"path\":\"index.html\",\"kind\":\"file\",\"size\":120},{\"path\":\"signup.json\",\"kind\":\"file\",\"size\":61},{\"path\":\"assets/style.css\",\"kind\":\"file\",\"size\":38},{\"path\":\"latest\",\"kind\":\"link\",\"size\":null}],\"truncated\":false}"
+        }
+      ]
+    }
+  }
+}
