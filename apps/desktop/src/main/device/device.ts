@@ -18,6 +18,7 @@ import {
 import type { TabsPort } from '../../contracts/tabs'
 import type { PlanChannel } from '../pty/pty-plan'
 import { createFrames, type Timers } from '../capture/frames'
+import type { CanvasInputs } from '../canvas-apps/canvas-inputs'
 import type { FolderReader } from '../folder/folder-reader'
 import type { Log } from '../compose'
 import { guardMessage, refusalFrame } from './capability-guard'
@@ -70,6 +71,8 @@ export interface DeviceEnv {
   readonly cookies?: ViewCookies
   /** `folder.read`'s held methods; absent, they are not found. */
   readonly folder?: FolderReader
+  /** `canvas.inputs`'s held method; absent, it is not found. */
+  readonly inputs?: CanvasInputs
 }
 
 export interface Device {
@@ -213,6 +216,7 @@ export function createDevice(env: DeviceEnv): Device {
     version: env.version,
     view: viewHost,
     ...(env.folder ? { folder: env.folder } : {}),
+    ...(env.inputs ? { inputs: env.inputs } : {}),
     notify: (n) => void up(n),
     stepping: (tab, on) => {
       const n = (stepping.get(tab) ?? 0) + (on ? 1 : -1)

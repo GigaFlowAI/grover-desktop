@@ -67,12 +67,17 @@ describe('hello and updates, one mechanism', () => {
     )
   })
 
-  it.each([...up('1.0'), ...up('1.1'), ...up('1.2'), ...up('1.3'), ...up('1.4'), ...up('1.5')])(
-    '%s is a frame a device sends (strict)',
-    (f) => {
-      expect(deviceFrameSchema.safeParse(read(f)).error).toBeUndefined()
-    },
-  )
+  it.each([
+    ...up('1.0'),
+    ...up('1.1'),
+    ...up('1.2'),
+    ...up('1.3'),
+    ...up('1.4'),
+    ...up('1.5'),
+    ...up('1.6'),
+  ])('%s is a frame a device sends (strict)', (f) => {
+    expect(deviceFrameSchema.safeParse(read(f)).error).toBeUndefined()
+  })
 
   it('the heartbeat names one session and nothing else, and is read as itself', () => {
     const beat = read('1.4/up/grover-desktop/agent-session-heartbeat.json')
@@ -104,6 +109,7 @@ describe('hello and updates, one mechanism', () => {
     ...list('1.3/down'),
     ...list('1.4/down'),
     ...list('1.5/down'),
+    ...list('1.6/down'),
   ])('%s is a frame a server sends (strict)', (f) => {
     expect(serverFrameSchema.safeParse(read(f)).error).toBeUndefined()
   })

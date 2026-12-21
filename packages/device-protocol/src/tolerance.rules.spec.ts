@@ -37,7 +37,7 @@ describe('unknown is ignored safely', () => {
 
   it('the server strips unknown fields: a newer hello reads with its manifest, its extras gone', () => {
     const r = readDeviceFrame(read('future/up/grover-desktop/hello-newer.json'), DESKTOP)
-    expect(r).toMatchObject({ ok: true, frame: { type: 'hello', protocol: '1.6' } })
+    expect(r).toMatchObject({ ok: true, frame: { type: 'hello', protocol: '1.7' } })
     expect(JSON.stringify(r)).not.toMatch(/theme|arch|profiles|notifications|screen_recording/)
     const rpc = readDeviceFrame(read('future/up/imessage/rpc-answer-extra.json'), TEXTS)
     expect(rpc.ok && rpc.frame).toEqual(read('1.0/up/imessage/rpc-answer.json'))

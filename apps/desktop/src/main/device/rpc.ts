@@ -1,4 +1,11 @@
-import { folderResult, isFolderMethod, isViewMethod, viewResult } from '@grover/device-protocol'
+import {
+  canvasInputsResult,
+  folderResult,
+  isCanvasInputsMethod,
+  isFolderMethod,
+  isViewMethod,
+  viewResult,
+} from '@grover/device-protocol'
 import {
   DESKTOP_VENDOR,
   METHOD_NOT_FOUND,
@@ -9,6 +16,7 @@ import {
   type ToolCallResult,
 } from '../../contracts/device'
 import type { Log } from '../compose'
+import type { CanvasInputs } from '../canvas-apps/canvas-inputs'
 import type { FolderReader } from '../folder/folder-reader'
 import type { Gate } from './limits'
 import { outcomeOf, stepNotification, summaryOf } from './notify'
@@ -44,6 +52,12 @@ export interface RpcDeps {
    * folder. Held methods like the view's: never listed, the call limits shared, no `step` notice.
    */
   readonly folder?: FolderReader
+  /**
+   * `canvas.inputs`, the server's placement of an ask's files
+   * in a shared session's folder. A held method like the folder's: never listed, the call limits
+   * shared, no `step` notice.
+   */
+  readonly inputs?: CanvasInputs
 }
 
 export interface Rpc {
@@ -152,6 +166,18 @@ export function createRpc(d: RpcDeps): Rpc {
             const limited = await d.gate.run(() => folder.call(name, args))
             return ok(
               limited.kind === 'done' ? limited.value : folderResult({ code: limited.kind }, true),
+            )
+          }
+          if (isCanvasInputsMethod(p.data.name)) {
+            if (!d.inputs) return error(m.id, METHOD_NOT_FOUND, 'method_not_found')
+            const inputs = d.inputs
+            const name = p.data.name
+            const args = p.data.arguments
+            const limited = await d.gate.run(() => inputs.call(name, args))
+            return ok(
+              limited.kind === 'done'
+                ? limited.value
+                : canvasInputsResult({ code: limited.kind }, true),
             )
           }
           return ok(await call(p.data.name, p.data.arguments, callId))

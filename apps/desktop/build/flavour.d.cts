@@ -15,6 +15,7 @@ export interface Flavour {
   readonly icon: string
 }
 
+export const APPLE_EVENTS_USAGE: string
 export const PLATFORM_ORIGIN: string
 export const DEV_ORIGIN: string
 export const FLAVOURS: Readonly<Record<FlavourName, Flavour>>

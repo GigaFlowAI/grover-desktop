@@ -1,6 +1,6 @@
 {
   "type": "hello",
-  "protocol": "1.6",
+  "protocol": "1.7",
   "theme": "dark",
   "manifest": {
     "v": 2,

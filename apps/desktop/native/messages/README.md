@@ -2,8 +2,8 @@
 
 The part of the Grover desktop app that reads and sends texts. It ships inside the app as the
 nested login item `Grover.app/Contents/Library/LoginItems/Grover.app` (display name **Grover**,
-bundle id `ai.trygrover.desktop.messages`), is started by launchd, and is the only process that
-holds Full Disk Access and Automation. The browser part never does.
+bundle id `ai.trygrover.desktop.messages`), is started by launchd, and runs the texts core. macOS attributes its privacy requests to the main
+app, so Full Disk Access and Automation are the main app's grants.
 
 ```text
 browser part ── control.sock (messages-control@1, peer code-signature check) ──► Grover (this launcher)

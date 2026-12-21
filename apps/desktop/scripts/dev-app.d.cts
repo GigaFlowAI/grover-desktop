@@ -17,7 +17,6 @@ export interface EnvLine {
 }
 
 export const USAGE: string
-export const PLIST_REMOVED: readonly string[]
 export const APP_ICON: string
 export const ELECTRON_ICON: string
 export function parseArgs(argv: readonly string[]): DevAppArgs

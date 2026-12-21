@@ -28,6 +28,7 @@ export const ENTITLEMENTS: {
   readonly node: string
   readonly launcher: string
   readonly browser: string
+  readonly helpers: string
 }
 export function parseArgs(argv: readonly string[]): {
   readonly zip: string

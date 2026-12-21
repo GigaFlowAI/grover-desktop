@@ -15,6 +15,8 @@ import {
   SKUS,
   accountPage,
   authorizePage,
+  canvasGamePage,
+  canvasGamePanelPage,
   canvasPage,
   cartPage,
   checkoutPage,
@@ -65,6 +67,8 @@ const html = (res: ServerResponse, body: string, status = 200): void => {
 /** what the API's keyed serve route answers a canvas with. */
 const CANVAS_CSP =
   "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'"
+/** a copy of the flags the web frames a chat's canvas app with, and its proxy sends. */
+const CANVAS_APP_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock'
 const canvasHtml = (res: ServerResponse, body: string): void => {
   res
     .writeHead(200, {
@@ -136,6 +140,12 @@ export async function startFixtures(): Promise<Fixtures> {
         }).toString()}`,
       }),
     'GET /api/v1/health': (_q, res) => json(res, { ok: true }),
+    // A chat's canvas app, framed on Grover's own origin as the web frames it.
+    'GET /canvas-game': (_q, res) => html(res, canvasGamePanelPage(CANVAS_APP_SANDBOX)),
+    'GET /api/v1/canvas-apps/e2e/': (_q, res) => {
+      res.setHeader('content-security-policy', `sandbox ${CANVAS_APP_SANDBOX}`)
+      html(res, canvasGamePage())
+    },
     // The serve route's headers on a made-up canvas, versions 1 and 2 of one chat.
     'GET /api/v1/canvas/th_e2e/v/1': (_q, res) => canvasHtml(res, groupCanvasPage(1)),
     'GET /api/v1/canvas/th_e2e/v/2': (_q, res) => canvasHtml(res, groupCanvasPage(2)),

@@ -29,7 +29,7 @@
 // Inside out: every Mach-O file on its own, deepest first, then every bundle (helpers,
 // frameworks, the texts part), then the app; each with the hardened runtime and a secure
 // timestamp, and its own entitlements: the part's Node and launcher theirs, Electron's
-// helpers and the app the browser part's (JIT only, never library validation off). The release
+// helpers JIT only, the app JIT and Apple Events; never library validation off. The release
 // workflow runs it in its own job, from the tag's checkout with no `pnpm install`, so no dependency
 // code ever runs where the certificate is. It never opens the app. macOS only; Node builtins only.
 'use strict'
@@ -60,7 +60,10 @@ const USAGE =
 const ENTITLEMENTS = Object.freeze({
   node: 'messages/node.entitlements',
   launcher: 'messages/launcher.entitlements',
+  /** The app bundle: JIT and Apple Events. */
   browser: 'entitlements.mac.plist',
+  /** Electron's helpers (renderer, GPU, plugin): JIT only, never Apple Events. */
+  helpers: 'entitlements.helpers.plist',
 })
 
 // ── Pure parts (build/sign-order.rules.spec.ts) ──
@@ -152,8 +155,8 @@ const inPart = (rel) => rel === PART_DIR || rel.startsWith(`${PART_DIR}/`)
 function entitlementsFor(rel) {
   if (rel === `${PART_DIR}/Contents/MacOS/node`) return ENTITLEMENTS.node
   if (rel === `${PART_DIR}/Contents/MacOS/Grover` || rel === PART_DIR) return ENTITLEMENTS.launcher
-  // Electron's helpers (renderer, GPU, plugin) run V8 too: the browser part's entitlements.
-  if (/^Contents\/Frameworks\/[^/]+\.app$/.test(rel)) return ENTITLEMENTS.browser
+  // Electron's helpers (renderer, GPU, plugin) run V8 too: JIT, but never the app's Apple Events.
+  if (/^Contents\/Frameworks\/[^/]+\.app$/.test(rel)) return ENTITLEMENTS.helpers
   if (rel === '') return ENTITLEMENTS.browser
   return null
 }

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- the browser part (Electron) under the hardened runtime: what Chromium's JIT needs, and
-     nothing about Messages, Apple Events or Contacts (only the Messages part holds those). -->
+<!-- the main app (Electron's app bundle, not its helpers) under
+     the hardened runtime: what Chromium's JIT needs, and Apple Events, because macOS attributes the
+     Messages part's Automation request to this app. Nothing about Contacts. Electron's helpers get
+     entitlements.helpers.plist (no Apple Events). -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
   <true/>
 </dict>
 </plist>

@@ -115,12 +115,12 @@ describe('signed inside out, each piece with its own entitlements', () => {
     expect(at('Contents/Resources/listener-check.node')).toBeLessThan(at(''))
   })
 
-  it('the part keeps its own entitlements; helpers and the app get the browser part’s; nothing else any', () => {
+  it('the part keeps its own entitlements; helpers get JIT only, the app JIT and Apple Events; nothing else any', () => {
     expect(entitlementsFor(`${PART}/Contents/MacOS/node`)).toBe(ENTITLEMENTS.node)
     expect(entitlementsFor(`${PART}/Contents/MacOS/Grover`)).toBe(ENTITLEMENTS.launcher)
     expect(entitlementsFor(PART)).toBe(ENTITLEMENTS.launcher)
     expect(entitlementsFor('Contents/Frameworks/Electron Helper (Renderer).app')).toBe(
-      ENTITLEMENTS.browser,
+      ENTITLEMENTS.helpers,
     )
     expect(entitlementsFor('')).toBe(ENTITLEMENTS.browser)
     for (const rel of [
@@ -135,6 +135,16 @@ describe('signed inside out, each piece with its own entitlements', () => {
     const browser = readFileSync(join(__dirname, ENTITLEMENTS.browser), 'utf8')
     expect(browser).toContain('com.apple.security.cs.allow-jit')
     expect(browser).not.toMatch(/disable-library-validation|allow-dyld-environment-variables/)
+    expect(browser).toContain('com.apple.security.automation.apple-events')
+    // Renderers of remote pages never get the app's Apple Events.
+    const helpers = readFileSync(join(__dirname, ENTITLEMENTS.helpers), 'utf8').replace(
+      /<!--[\s\S]*?-->/g,
+      '',
+    )
+    expect(helpers).toContain('com.apple.security.cs.allow-jit')
+    expect(helpers).not.toMatch(
+      /apple-events|addressbook|disable-library-validation|allow-dyld-environment-variables/,
+    )
   })
 
   it('node-pty’s module and spawn-helper are signed before the app, with no entitlements, hardened', () => {

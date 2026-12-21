@@ -38,6 +38,12 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     load: () => import('./folder/provider'),
   },
   {
+    // an ask's chat files placed in a shared session's folder.
+    ids: ['canvas.inputs'],
+    platforms: ['macos', 'windows', 'linux'],
+    load: () => import('./inputs/provider'),
+  },
+  {
     ids: ['texts.read', 'texts.send', 'texts.watch'],
     platforms: ['macos'],
     setupAreas: ['texts'],

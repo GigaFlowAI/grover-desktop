@@ -1,0 +1,40 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000061",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "i1",
+    "method": "tools/call",
+    "params": {
+      "name": "canvas_inputs",
+      "arguments": {
+        "session": "as_3f2b1c0d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "place": [
+          {
+            "ask": "20261220-101500-a3f9",
+            "name": "IMG_2041.jpg",
+            "file": {
+              "link": "/api/v1/dev/files/eyJtIjoiZ2V0IiwiayI6InRfZXhhbXBsZS90aHJlYWRzL3RoX2V4YW1wbGUvdGZfMS5oZWljIn0.c2lnbmF0dXJlLW9uZQ",
+              "bytes": 2310442
+            },
+            "convert": "jpeg"
+          },
+          {
+            "ask": "20261220-101500-a3f9",
+            "name": "Lease-renewal.pdf",
+            "file": {
+              "link": "/api/v1/dev/files/eyJtIjoiZ2V0IiwiayI6InRfZXhhbXBsZS90aHJlYWRzL3RoX2V4YW1wbGUvdGZfMi5wZGYifQ.c2lnbmF0dXJlLXR3bw",
+              "bytes": 184220
+            }
+          }
+        ],
+        "remove": [
+          {
+            "ask": "20261219-170200-00b1",
+            "name": "old-floorplan.png"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -10,6 +10,7 @@ this table is everything a device running this app can be asked to do.
 | ---------- | ------- | --------- | ----------- | ----- | ------ |
 | `browser.tabs` | 1 | `macos`, `windows`, `linux` | – | `tab_open`, `tab_list`, `tab_finish`, `tab_close`, `navigate`, `snapshot`, `screenshot`, `read`, `scroll`, `wait_for` | – |
 | `browser.view` | 1 | `macos`, `windows`, `linux` | – | – | – |
+| `canvas.inputs` | 1 | `macos`, `windows`, `linux` | – | – | – |
 | `folder.read` | 1 | `macos`, `windows`, `linux` | – | – | – |
 | `texts.read` | 1 | `macos` | `full_disk_access` | `list_conversations`, `read_conversation`, `search_messages` | – |
 | `texts.send` | 1 | `macos` | `automation_messages` | – | – |

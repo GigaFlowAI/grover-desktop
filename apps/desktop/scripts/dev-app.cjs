@@ -23,7 +23,12 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { buildOrigin, flavourNamed, PLATFORM_ORIGIN } = require('../build/flavour.cjs')
+const {
+  APPLE_EVENTS_USAGE,
+  buildOrigin,
+  flavourNamed,
+  PLATFORM_ORIGIN,
+} = require('../build/flavour.cjs')
 
 const DESKTOP = path.join(__dirname, '..')
 const REPO = path.join(DESKTOP, '..', '..')
@@ -103,6 +108,9 @@ function plistValues(flavour, version) {
     ['CFBundleVersion', 'string', version],
     // The Grover icon in place of Electron's (assembleApp copies the flavour's icon there).
     ['CFBundleIconFile', 'string', APP_ICON],
+    // macOS attributes the Messages part's Automation request to
+    // this app, so this app says why, or the prompt is refused without being shown.
+    ['NSAppleEventsUsageDescription', 'string', APPLE_EVENTS_USAGE],
     [
       'CFBundleURLTypes',
       'json',
@@ -110,9 +118,6 @@ function plistValues(flavour, version) {
     ],
   ]
 }
-
-/** the browser part asks for no Apple Events; only the Messages part does. */
-const PLIST_REMOVED = ['NSAppleEventsUsageDescription']
 
 /** Electron's helpers keep their names; their ids move under the app's own. */
 function helperBundleId(electronId, bundleId) {
@@ -443,13 +448,6 @@ async function assembleApp({ flavour, origin, version, electron, app, stage }) {
     path.join(contents, 'MacOS', flavour.productName),
   )
   for (const [k, t, v] of plistValues(flavour, version)) plist(info, k, t, v)
-  for (const k of PLIST_REMOVED) {
-    try {
-      run('plutil', ['-remove', k, info], { stdio: 'pipe' })
-    } catch {
-      // not there: nothing to remove
-    }
-  }
   const frameworks = path.join(contents, 'Frameworks')
   for (const h of fs.readdirSync(frameworks).filter((n) => /^Electron Helper.*\.app$/.test(n))) {
     const hinfo = path.join(frameworks, h, 'Contents', 'Info.plist')
@@ -568,7 +566,6 @@ module.exports = {
   appFolder,
   appPackageJson,
   plistValues,
-  PLIST_REMOVED,
   APP_ICON,
   ELECTRON_ICON,
   helperBundleId,

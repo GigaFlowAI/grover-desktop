@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DEFAULT_ENTRIES, EXTERNAL } from '../scripts/bundle.cjs'
 import { nodePtyFiles } from '../scripts/dev-app.cjs'
 import { parseArgs, rebuildArgs } from '../scripts/pty-rebuild.cjs'
+import { APPLE_EVENTS_USAGE } from './flavour.cjs'
 
 // the
 // package's shape, read from the electron-builder config, both Info.plists and the entitlements.
@@ -14,7 +15,12 @@ const read = (f: string): string => readFileSync(join(BUILD, f), 'utf8')
 const config = require('./electron-builder.config.cjs') as {
   appId: string
   productName: string
-  mac: { extraFiles: { from: string; to: string }[]; entitlements: string; extendInfo?: object }
+  mac: {
+    extraFiles: { from: string; to: string }[]
+    entitlements: string
+    entitlementsInherit: string
+    extendInfo?: Record<string, unknown>
+  }
   win: Record<string, unknown>
   linux: Record<string, unknown>
 } & Record<string, unknown>
@@ -126,9 +132,9 @@ describe('the Messages part is Grover, nested in the one app', () => {
   })
 })
 
-describe('usage strings and entitlements only on the part', () => {
+describe('usage strings and entitlements on the part and the main app', () => {
   it('the part says why it uses Apple Events; nothing about Contacts', () => {
-    expect(part['NSAppleEventsUsageDescription']).toMatch(/^Grover /)
+    expect(part['NSAppleEventsUsageDescription']).toBe(APPLE_EVENTS_USAGE)
     expect(part['NSContactsUsageDescription']).toBeUndefined()
   })
 
@@ -146,11 +152,30 @@ describe('usage strings and entitlements only on the part', () => {
     expect(node['com.apple.security.personal-information.addressbook']).toBeUndefined()
   })
 
-  it("the browser part's entitlements and Info.plist carry none of the part's", () => {
-    const browser = read('entitlements.mac.plist').replace(/<!--[\s\S]*?-->/g, '')
-    expect(browser).not.toMatch(/apple-events|addressbook|NSAppleEvents|NSContacts/)
+  it('the main app says why it uses Apple Events, and may send them; nothing about Contacts', () => {
+    // macOS attributes the part's Automation request to the main app: without the key tccd
+    // refuses the prompt unshown, and under the hardened runtime the app needs the entitlement.
+    expect(config.mac.extendInfo?.['NSAppleEventsUsageDescription']).toBe(APPLE_EVENTS_USAGE)
+    expect(JSON.stringify(config.mac.extendInfo ?? {})).not.toMatch(/NSContacts/)
     expect(config.mac.entitlements).toBe('build/entitlements.mac.plist')
-    expect(JSON.stringify(config.mac.extendInfo ?? {})).not.toMatch(/NSAppleEvents|NSContacts/)
+    const app = plist(read('entitlements.mac.plist'))
+    expect(app['com.apple.security.automation.apple-events']).toBe(true)
+    expect(app['com.apple.security.cs.allow-jit']).toBe(true)
+    expect(Object.keys(app).sort()).toEqual([
+      'com.apple.security.automation.apple-events',
+      'com.apple.security.cs.allow-jit',
+      'com.apple.security.cs.allow-unsigned-executable-memory',
+    ])
+  })
+
+  it("Electron's helpers (renderers) get JIT only, never Apple Events or Contacts", () => {
+    expect(config.mac.entitlementsInherit).toBe('build/entitlements.helpers.plist')
+    const helpers = read('entitlements.helpers.plist').replace(/<!--[\s\S]*?-->/g, '')
+    expect(helpers).not.toMatch(/apple-events|addressbook|disable-library-validation|dyld/)
+    expect(Object.keys(plist(helpers)).sort()).toEqual([
+      'com.apple.security.cs.allow-jit',
+      'com.apple.security.cs.allow-unsigned-executable-memory',
+    ])
   })
 
   it('the part is signed inside out: node, then the launcher, then the part', () => {

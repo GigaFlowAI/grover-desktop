@@ -98,7 +98,8 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         currentPlatform() === 'macos'
           ? electronScreen({ main: wc, origin: deps.origin, log: (event) => log(event) })
           : null
-      // notifications and media for the Grover origin; display-capture while armed.
+      // notifications, media and pointer lock for the Grover origin; display-capture
+      // while armed.
       guardMainSession(wc, deps.origin, () => screen?.share.armed() ?? false)
 
       lockNavigation(wc, trusted, log)

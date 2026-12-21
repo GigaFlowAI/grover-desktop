@@ -2,8 +2,8 @@ import type { WebContents } from 'electron'
 import { mainPermissionAllowed } from './permissions.rules'
 
 /**
- * the main view's session allows notifications and media for the Grover origin only, and
- * `display-capture` only to the main view's top frame while `screen@1` holds an arm.
+ * the main view's session allows notifications, media and pointer lock for the Grover origin only,
+ * `fullscreen` to its top frame, and `display-capture` only to the main view's top frame while `screen@1` holds an arm.
  * Every other permission, and every other web contents on this session, is denied.
  */
 export function guardMainSession(

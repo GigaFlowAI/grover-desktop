@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import {
   APP_ICON,
   ELECTRON_ICON,
-  PLIST_REMOVED,
   appFolder,
   appPackageJson,
   applyEnv,
@@ -24,7 +23,7 @@ import {
   setFuses,
 } from '../scripts/dev-app.cjs'
 import { defines } from '../scripts/bundle.cjs'
-import { FLAVOURS } from './flavour.cjs'
+import { APPLE_EVENTS_USAGE, FLAVOURS } from './flavour.cjs'
 
 // `pnpm desktop:dev-app`'s pure parts. The build
 // itself (ditto, plutil, codesign) runs only on a Mac; the developer's run is recorded in 017.md.
@@ -83,6 +82,7 @@ describe('the app it makes', () => {
       CFBundleShortVersionString: '0.1.0',
       CFBundleVersion: '0.1.0',
       CFBundleIconFile: 'icon.icns',
+      NSAppleEventsUsageDescription: APPLE_EVENTS_USAGE,
       CFBundleURLTypes: JSON.stringify([
         { CFBundleURLName: 'ai.trygrover.desktop.dev', CFBundleURLSchemes: ['grover-dev'] },
       ]),
@@ -97,8 +97,14 @@ describe('the app it makes', () => {
     expect(src).toContain("path.join(DESKTOP, 'build', flavour.icon)")
   })
 
-  it('the browser part asks for no Apple Events', () => {
-    expect(PLIST_REMOVED).toContain('NSAppleEventsUsageDescription')
+  it('the main app says why it uses Apple Events, in every flavour', () => {
+    // macOS attributes the Messages part's Automation request to the main app; without this key
+    // tccd refuses the prompt unshown and texts.send stays needs_permission.
+    for (const f of [FLAVOURS.dev, FLAVOURS.release]) {
+      const plist = Object.fromEntries(plistValues(f, '0.1.0').map(([k, t, v]) => [k, [t, v]]))
+      expect(plist['NSAppleEventsUsageDescription']).toEqual(['string', APPLE_EVENTS_USAGE])
+    }
+    expect(APPLE_EVENTS_USAGE).toMatch(/^Grover /)
   })
 
   it('Electron helpers move under the app id', () => {

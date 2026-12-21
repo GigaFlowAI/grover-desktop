@@ -1,4 +1,5 @@
 import type { Permission, Platform } from './os'
+import { CANVAS_INPUTS_METHODS } from './tools/canvas-inputs'
 import { FOLDER_METHODS } from './tools/folder'
 import { FRAMES_REQUEST_METHOD, TAB_TOOL_NAMES } from './tools/tabs'
 import { IMESSAGE_SEND_METHOD } from './tools/texts'
@@ -24,6 +25,7 @@ export const CAPABILITY_IDS = [
   'texts.watch',
   'browser.view',
   'folder.read',
+  'canvas.inputs',
 ] as const
 export type CapabilityId = (typeof CAPABILITY_IDS)[number]
 
@@ -117,6 +119,20 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityEntry>> = {
     frames: [],
     vendor: DESKTOP_VENDOR,
     summary: 'Reads the working folder of an agent session on this computer that its host shared.',
+  },
+  // the server places an ask's chat files
+  // in a shared agent session's folder on this computer, at `inputs/<ask>/<name>`, each downloaded
+  // by the desktop through a presigned link (files bucket only). A held method, never
+  // allow-listed; it writes only under that session's `inputs/`.
+  'canvas.inputs': {
+    version: 1,
+    platforms: ['macos', 'windows', 'linux'],
+    permissions: [],
+    tools: [],
+    methods: CANVAS_INPUTS_METHODS,
+    frames: [],
+    vendor: DESKTOP_VENDOR,
+    summary: "Places an ask's chat files in a shared agent session's folder on this computer.",
   },
 }
 

@@ -14,8 +14,8 @@ const sansCapabilities = (w: object | null): object => {
 }
 
 describe('version negotiation', () => {
-  it('this build speaks 1.5, and a version is MAJOR.MINOR', () => {
-    expect(PROTOCOL).toBe('1.5')
+  it('this build speaks 1.6, and a version is MAJOR.MINOR', () => {
+    expect(PROTOCOL).toBe('1.6')
     expect(parseProtocol('1.4')).toEqual({ major: 1, minor: 4 })
     for (const bad of ['1', '1.0.0', 'v1.0', '', '1.x', '12345.1'])
       expect(parseProtocol(bad)).toBeNull()
@@ -50,7 +50,7 @@ describe('version negotiation', () => {
 
   it('the features of 1.0 are the frame types it defines; an unknown major has none', () => {
     expect(featuresOf('1.0')).toEqual(['hello', 'welcome', 'manifest', 'changed', 'rpc'])
-    expect(featuresOf('1.9')).toEqual(featuresOf('1.5'))
+    expect(featuresOf('1.9')).toEqual(featuresOf('1.6'))
     expect(featuresOf('2.0')).toEqual([])
   })
 
@@ -90,9 +90,18 @@ describe('version negotiation', () => {
 
   it('1.5 only adds the folder reader (folder.read, held methods, no frame type); a 1.4 device is never told of it', () => {
     expect(featuresOf('1.5')).toEqual([...featuresOf('1.4'), 'folder'])
-    expect(welcomeFrameSchema.parse(welcomeFor('1.5'))).toEqual(read('1.5/down/welcome.json'))
+    expect(sansCapabilities(welcomeFrameSchema.parse(welcomeFor('1.5')))).toEqual(
+      sansCapabilities(read('1.5/down/welcome.json')),
+    )
     expect(welcomeFor('1.4')?.features).not.toContain('folder')
     expect(negotiate(PROTOCOL, '1.4')).toMatchObject({ ok: true, protocol: '1.4' })
+  })
+
+  it('1.6 only adds the input placer (canvas.inputs, a held method, no frame type); a 1.5 device is never told of it', () => {
+    expect(featuresOf('1.6')).toEqual([...featuresOf('1.5'), 'inputs'])
+    expect(welcomeFrameSchema.parse(welcomeFor('1.6'))).toEqual(read('1.6/down/welcome.json'))
+    expect(welcomeFor('1.5')?.features).not.toContain('inputs')
+    expect(negotiate(PROTOCOL, '1.5')).toMatchObject({ ok: true, protocol: '1.5' })
   })
 
   it('welcomeFor() answers a hello with the negotiated version and the catalog, and parses strictly', () => {

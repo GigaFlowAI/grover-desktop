@@ -21,8 +21,9 @@ struct MacPermissionProbe: PermissionProbe {
     return errno == EPERM || errno == EACCES ? .missing : .unknown
   }
 
-  /// Automation of Messages, asked of the system; with `prompt` macOS shows its prompt (naming
-  /// Grover, the part) when it has never been answered.
+  /// Automation of Messages, asked of the system; with `prompt` macOS shows its prompt when it has
+  /// never been answered. macOS attributes this request to the main app, so the
+  /// prompt names Grover, the main app, and needs the main app's usage string.
   func automation(prompt: Bool) -> PermissionState {
     var target = AEAddressDesc()
     let bundle = "com.apple.MobileSMS"

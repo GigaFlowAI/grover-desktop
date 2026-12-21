@@ -47,6 +47,13 @@ const FLAVOURS = Object.freeze({
   }),
 })
 
+/**
+ * why Grover uses Apple Events, in both the main app's and the
+ * Messages part's Info.plist. macOS attributes the part's Automation request to the main app, so
+ * the main app must carry it too, or the prompt is refused without being shown.
+ */
+const APPLE_EVENTS_USAGE = 'Grover uses Messages to send the texts you approve.'
+
 /** The flavour called `name`; anything else is a build bug, so it throws. */
 function flavourNamed(name) {
   const f = Object.prototype.hasOwnProperty.call(FLAVOURS, name) ? FLAVOURS[name] : undefined
@@ -96,6 +103,7 @@ function buildOrigin(flavour, wanted) {
 }
 
 module.exports = {
+  APPLE_EVENTS_USAGE,
   PLATFORM_ORIGIN,
   DEV_ORIGIN,
   FLAVOURS,

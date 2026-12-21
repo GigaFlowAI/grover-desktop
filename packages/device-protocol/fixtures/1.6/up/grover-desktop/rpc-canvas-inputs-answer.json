@@ -1,0 +1,16 @@
+{
+  "type": "rpc",
+  "callId": "7a1b2c3d-0000-4000-8000-000000000061",
+  "message": {
+    "jsonrpc": "2.0",
+    "id": "i1",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"placed\":[{\"ask\":\"20261220-101500-a3f9\",\"name\":\"IMG_2041.jpg\"}],\"failed\":[{\"ask\":\"20261220-101500-a3f9\",\"name\":\"Lease-renewal.pdf\"}],\"removed\":[{\"ask\":\"20261219-170200-00b1\",\"name\":\"old-floorplan.png\"}]}"
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { z } from 'zod'
 // the old one served for at least 90 days.
 
 /** The version this build speaks. */
-export const PROTOCOL = '1.5'
+export const PROTOCOL = '1.6'
 export const PROTOCOL_MAJOR = 1
 
 export const protocolSchema = z
@@ -23,6 +23,8 @@ export const protocolSchema = z
  * 1.4's `pty.plan` is a local agent session's launch: the device redeems a launch grant and the
  * server answers with the plan it spawns.
  * 1.5's `folder` is the `folder.read` capability's held methods: no new frame type.
+ * 1.6's `inputs` is the `canvas.inputs` capability's held method: no new
+ * frame type.
  */
 export const PROTOCOL_FEATURES: readonly (readonly string[])[] = [
   /* 1.0 */ ['hello', 'welcome', 'manifest', 'changed', 'rpc'],
@@ -31,6 +33,7 @@ export const PROTOCOL_FEATURES: readonly (readonly string[])[] = [
   /* 1.3 */ ['view'],
   /* 1.4 */ ['agent_session.heartbeat', 'pty.plan'],
   /* 1.5 */ ['folder'],
+  /* 1.6 */ ['inputs'],
 ]
 
 export interface ProtocolVersion {

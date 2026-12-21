@@ -229,3 +229,17 @@ button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #3d6b4f;
 </table>
 </body></html>`
 }
+
+/** The web's Canvas tab, reduced to its frame: a canvas app in the sandbox the web gives it. */
+export const canvasGamePanelPage = (sandbox: string): string =>
+  `<!doctype html><title>Canvas</title><iframe id="canvas" sandbox="${sandbox}" src="/api/v1/canvas-apps/e2e/" width="600" height="400"></iframe>`
+
+/** A canvas game that asks for pointer lock (`lock()`), and says what came of it. */
+export const canvasGamePage = (): string =>
+  `<!doctype html><title>Game</title><div id="game">Game</div><script>
+const game = document.getElementById('game')
+const lock = () => new Promise((resolve) => {
+  document.addEventListener('pointerlockchange', () => resolve(document.pointerLockElement === game ? 'locked' : 'released'), { once: true })
+  Promise.resolve(game.requestPointerLock()).catch((e) => resolve(e.name + ': ' + e.message))
+})
+</script>`

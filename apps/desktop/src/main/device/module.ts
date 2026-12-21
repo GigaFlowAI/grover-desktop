@@ -2,6 +2,9 @@ import { release } from 'node:os'
 import { join } from 'node:path'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import type { DesktopModule, Deps } from '../compose'
+import { createFileLinks } from '../canvas-apps/canvas-archive'
+import { createCanvasInputs } from '../canvas-apps/canvas-inputs'
+import { sipsToJpeg } from '../canvas-apps/to-jpeg'
 import { createFolderReader } from '../folder/folder-reader'
 import { currentPlatform } from '../../platform'
 import { createDevice, type Device } from './device'
@@ -67,6 +70,19 @@ export function createDeviceModule(
         // an agent session's folder, found at each call from the PTY module's live PTYs.
         folder: createFolderReader({
           rootOf: (session) => ptysOf(deps)?.canvasOf(session) ?? null,
+          log: deps.log,
+        }),
+        // an ask's chat files placed in a shared session's
+        // folder, each downloaded from the files bucket through its presigned link; a HEIC
+        // converted with macOS's own `sips`, which only macOS has.
+        inputs: createCanvasInputs({
+          canvasOf: (session) => ptysOf(deps)?.canvasOf(session) ?? null,
+          links: createFileLinks({
+            fetch: (url, init) => fetch(url, init),
+            origin: deps.origin,
+            log: deps.log,
+          }),
+          toJpeg: platform === 'macos' ? sipsToJpeg : null,
           log: deps.log,
         }),
       })
