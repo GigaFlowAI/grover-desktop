@@ -164,6 +164,7 @@ export function createSetup(d: SetupDeps): SetupPort {
                 },
                 background: raw.background,
                 extraGrant: raw.extraGrant,
+                ...(raw.problem ? { problem: raw.problem } : {}),
               },
         )
       }

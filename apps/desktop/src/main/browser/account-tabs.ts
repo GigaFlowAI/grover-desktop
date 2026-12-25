@@ -105,6 +105,7 @@ export function createAccountTabs(d: AccountTabsDeps): AccountTabs {
       await reconcile()
     },
     list: (threadId) => gate([], () => tabs.list(threadId)),
+    awake: () => (ready() ? tabs.awake() : 0),
     open: (o) => gate<ReturnType<AccountTabs['open']>>(BUSY, () => tabs.open(o)),
     navigate: (id, url) => gate<PersonFailure | null>(NOT_FOUND, () => tabs.navigate(id, url)),
     back: (id) => gate<PersonFailure | null>(NOT_FOUND, () => tabs.back(id)),

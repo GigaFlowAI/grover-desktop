@@ -9,6 +9,12 @@ import { identityHeaders } from '../user-agent'
 /** at launch, then every 6 hours. */
 export const UPDATE_CHECK_MS = 6 * 3_600_000
 
+/**
+ * how long a downloaded update waits for a page that draws the update button before the
+ * native dialog asks: longer than a page takes to load, or to load again.
+ */
+export const UNSHOWN_ASK_MS = 60_000
+
 /** What the sign job writes (scripts/sign-release.cjs `updateJson`). */
 const updateSettingsSchema = z.object({
   feed: z.string().regex(/^https:\/\/[^\s"]+$/),

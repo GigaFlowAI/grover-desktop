@@ -8,6 +8,9 @@
 // `display-capture` too, but only from the main view's top frame
 // on the Grover origin while `screen@1` holds an arm; the display-media handler then answers with
 // the armed display, once. Unarmed, it is denied like any other permission.
+// `clipboard-sanitized-write` too (what a copy button's `navigator.clipboard.writeText` asks for),
+// only from the main view's top frame: a canvas app's frame has an address on the Grover origin, and
+// must not change the clipboard. Reading the clipboard is denied to every page.
 
 export const MAIN_VIEW_PERMISSIONS: readonly string[] = ['notifications', 'media', 'pointerLock']
 
@@ -28,6 +31,7 @@ export function mainPermissionAllowed(ask: PermissionAsk, groverOrigin: string):
   const topFrameOnly =
     ask.isMainFrame === true &&
     (ask.permission === 'fullscreen' ||
+      ask.permission === 'clipboard-sanitized-write' ||
       (ask.permission === 'display-capture' && ask.displayArmed === true))
   if (!topFrameOnly && !MAIN_VIEW_PERMISSIONS.includes(ask.permission)) return false
   try {

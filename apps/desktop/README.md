@@ -51,8 +51,9 @@ which only Grover's own developers have; it is the path for trying texts and bro
    Grover desktop, tap Connect, right-click **Open the Grover desktop app** and Copy Link. In the
    app: **Developer › Pair with a Link from the Clipboard**.
 7. Texts (once the Messages part is in the build): turn on texts in the app, grant Full Disk Access
-   to Grover (Dev) when asked, then quit and reopen the app. The first send asks to allow
-   Automation ("control Messages").
+   to the Grover (Dev) app itself when asked (not the part inside it: macOS credits the part's
+   access to the app), and click Quit & Reopen if macOS asks. Open Messages first: the first send
+   asks to allow Automation ("control Messages") only while Messages is running.
 8. Try: "what are my last texts?", a draft text to yourself (tap Send), and a web page Grover opens
    in a tab of the app. Use a test Apple ID for anything you record.
 9. Remove it: `scripts/dev-uninstall.sh` (only the dev build's ids), then `task dev:stop`.

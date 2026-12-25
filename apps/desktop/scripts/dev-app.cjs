@@ -332,10 +332,11 @@ function nextSteps(a) {
   if (texts)
     out.push(
       '  5. Turn on texts: Developer menu > Turn on Texts, and Allow in the "Grover" dialog. Then grant',
-      '     Full Disk Access to "Grover" (the texts part inside the app; System Settings > Privacy &',
-      "     Security > Full Disk Access). If texts still don't show, Turn off Texts and Turn on Texts.",
-      '  6. In the chat: "what are my last texts?", then ask for a draft text to yourself and tap Send;',
-      '     allow Automation ("control Messages") the first time.',
+      `     Full Disk Access to "Grover (Dev)", this app itself (${app}; System Settings > Privacy &`,
+      '     Security > Full Disk Access), and click Quit & Reopen if macOS asks. If texts still',
+      "     don't show, Turn off Texts and Turn on Texts.",
+      '  6. Open Messages, then in the chat: "what are my last texts?", then ask for a draft text to',
+      '     yourself and tap Send; allow Automation ("control Messages") the first time.',
     )
   out.push(
     `  ${texts ? 7 : 5}. Browser tabs: ask Grover to open a web page; it opens in a tab of the app.`,
@@ -430,6 +431,14 @@ function copyNodePty(dest) {
     fs.chmodSync(path.join(dest, 'prebuilds', `darwin-${a}`, 'spawn-helper'), 0o755)
 }
 
+/** Contents/Resources/update/: this version's own update.sh and install.sh. */
+function copyUpdater(resources) {
+  const dest = path.join(resources, 'update')
+  fs.mkdirSync(dest, { recursive: true })
+  for (const f of ['update.sh', 'install.sh'])
+    fs.copyFileSync(path.join(DESKTOP, 'scripts', f), path.join(dest, f))
+}
+
 async function assembleApp({ flavour, origin, version, electron, app, stage }) {
   const dist = path.dirname(app)
   // 1. The main process and preload, with the flavour fixed in.
@@ -467,6 +476,8 @@ async function assembleApp({ flavour, origin, version, electron, app, stage }) {
   fs.mkdirSync(path.join(own, 'dist'), { recursive: true })
   for (const f of ['main.js', 'preload.js', 'canvas-preload.js', 'pty-host.js'])
     fs.copyFileSync(path.join(stage, f), path.join(own, 'dist', f))
+  // the updater and the installer it uses, run by the app and never fetched.
+  copyUpdater(resources)
   // the box's canvas server, as bundle.cjs copied it.
   if (fs.existsSync(path.join(stage, 'canvas-server')))
     fs.cpSync(path.join(stage, 'canvas-server'), path.join(own, 'dist', 'canvas-server'), {

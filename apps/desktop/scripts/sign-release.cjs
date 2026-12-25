@@ -25,6 +25,8 @@
 //   <out>/Grover-mac.dmg the same app and a link to /Applications, the
 //                                 disk image signed, notarized and stapled too
 //   <out>/Grover-mac.dmg.sha256   its SHA-256
+//   <out>/install.sh this checkout's installer with TEAM_PIN set to the team, so
+//                                 it installs only this team's builds; the copy inside the app too
 //
 // Inside out: every Mach-O file on its own, deepest first, then every bundle (helpers,
 // frameworks, the texts part), then the app; each with the hardened runtime and a secure
@@ -53,6 +55,9 @@ const DMG = FILES.dmg
 const DMG_VOLUME = RELEASE.productName
 /** the update settings the sign job seals into the app (src/main/updates reads them). */
 const UPDATE_JSON = 'Contents/Resources/update.json'
+/** the installer's copy inside the app (its update button runs it), and the published one. */
+const APP_INSTALLER = 'Contents/Resources/update/install.sh'
+const INSTALLER = FILES.installer
 const USAGE =
   'Usage: node scripts/sign-release.cjs --zip <Grover-mac.zip> --out <dir> [--no-notarize]'
 
@@ -282,9 +287,42 @@ const gatekeeperDmgArgs = (dmg) => [
   dmg,
 ]
 
+/**
+ * install.sh with `TEAM_PIN` set to the team that signs, so nobody edits it by hand
+ * and an installer published with a signed release takes only that team's builds. Throws when the
+ * line isn't there exactly once, or already names another team.
+ */
+function pinInstaller(text, team) {
+  if (!TEAM.test(team)) throw new Error(`not an Apple Team ID: ${team}`)
+  const pins = text.match(/^TEAM_PIN="[^"\n]*"$/gm) ?? []
+  if (pins.length !== 1) throw new Error(`install.sh has ${pins.length} TEAM_PIN lines, not one`)
+  const line = `TEAM_PIN="${team}"`
+  if (pins[0] !== 'TEAM_PIN=""' && pins[0] !== line)
+    throw new Error(`install.sh is pinned to another team (${pins[0]}), not ${team}`)
+  return text.replace(pins[0], line)
+}
+
+/**
+ * Gatekeeper is switched off on this Mac (`spctl` then accepts anything and says so): its answer
+ * proves nothing. A build runner may be set up like that; a person's Mac is asked again by install.sh
+ * and by macOS itself.
+ */
+const gatekeeperOff = (out) => /^override=security disabled$/m.test(out)
+
 /** Gatekeeper's verdict (`spctl -a -vv`, on stderr) says it is notarized Developer ID. */
 const gatekeeperNotarized = (out) =>
   /: accepted\b/.test(out) && /^source=Notarized Developer ID$/m.test(out)
+
+/**
+ * throws unless Gatekeeper calls `what` notarized Developer ID. With Gatekeeper off, Apple's
+ * "Accepted" and the stapled ticket (`stapler validate`, both checked just before) stand alone.
+ */
+function checkVerdict(verdict, what, log = console.log) {
+  if (gatekeeperOff(verdict))
+    return log(`sign-release: Gatekeeper is off on this Mac; ${what} has Apple's stapled ticket`)
+  if (!gatekeeperNotarized(verdict))
+    throw new Error(`Gatekeeper does not see a notarized Developer ID ${what}:\n${verdict}`)
+}
 
 // ── The signing (macOS only) ──
 
@@ -385,6 +423,10 @@ function sign(args, cfg) {
       run('plutil', ['-remove', 'GroverCertHash', partInfo])
     // the update feed and the team, sealed by the app's signature below.
     if (cfg.feed) fs.writeFileSync(path.join(app, UPDATE_JSON), updateJson(cfg.feed, cfg.team))
+    // the installer inside the app takes only this team (a build from before it had one has none).
+    const inner = path.join(app, APP_INSTALLER)
+    if (fs.existsSync(inner))
+      fs.writeFileSync(inner, pinInstaller(fs.readFileSync(inner, 'utf8'), cfg.team))
     run('xattr', ['-cr', app])
 
     // 3. Inside out.
@@ -416,9 +458,7 @@ function sign(args, cfg) {
       fs.rmSync(upload, { force: true })
       run('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' })
       run('xcrun', ['stapler', 'validate', app], { stdio: 'inherit' })
-      const verdict = both('spctl', ['-a', '-vv', '-t', 'exec', app])
-      if (!gatekeeperNotarized(verdict))
-        throw new Error(`Gatekeeper does not see a notarized Developer ID app:\n${verdict}`)
+      checkVerdict(both('spctl', ['-a', '-vv', '-t', 'exec', app]), 'app')
       run('codesign', ['--verify', '--deep', '--strict', app])
     }
 
@@ -453,13 +493,17 @@ function sign(args, cfg) {
       notarize(dmg, cfg.notary)
       run('xcrun', ['stapler', 'staple', dmg], { stdio: 'inherit' })
       run('xcrun', ['stapler', 'validate', dmg], { stdio: 'inherit' })
-      const verdict = both('spctl', gatekeeperDmgArgs(dmg))
-      if (!gatekeeperNotarized(verdict))
-        throw new Error(`Gatekeeper does not see a notarized Developer ID disk image:\n${verdict}`)
+      checkVerdict(both('spctl', gatekeeperDmgArgs(dmg)), 'disk image')
     }
     const dmgSha = crypto.createHash('sha256').update(fs.readFileSync(dmg)).digest('hex')
     fs.writeFileSync(`${dmg}.sha256`, checksumLine(dmgSha, DMG))
     console.log(`sign-release: ${dmg}\nsign-release: sha256 ${dmgSha}`)
+
+    // 8. the installer published beside them, pinned to the team, from this checkout.
+    fs.writeFileSync(
+      path.join(args.out, INSTALLER),
+      pinInstaller(fs.readFileSync(path.join(__dirname, INSTALLER), 'utf8'), cfg.team),
+    )
   } finally {
     fs.rmSync(work, { recursive: true, force: true })
   }
@@ -471,6 +515,10 @@ module.exports = {
   ENTITLEMENTS,
   DMG,
   UPDATE_JSON,
+  APP_INSTALLER,
+  pinInstaller,
+  gatekeeperOff,
+  checkVerdict,
   updateJson,
   dmgCreateArgs,
   dmgSignArgs,

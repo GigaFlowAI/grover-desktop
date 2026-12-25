@@ -72,7 +72,10 @@ describe('canvas.inputs, a held method of the desktop', () => {
     ['a name with a slash', { ask: ASK, name: 'a/b.png', file: LINK }],
     ['a dot name', { ask: ASK, name: '.env', file: LINK }],
     ['an ask that is a path', { ask: '../..', name: 'a.png', file: LINK }],
-    ['a file past an ask’s bytes', { ask: ASK, name: 'a.png', file: { ...LINK, bytes: 60e6 } }],
+    [
+      'a file past a chat file’s bytes',
+      { ask: ASK, name: 'a.png', file: { ...LINK, bytes: 105e6 } },
+    ],
     ['another conversion', { ask: ASK, name: 'a.png', file: LINK, convert: 'png' }],
     ['an unknown field', { ask: ASK, name: 'a.png', file: LINK, path: '/etc' }],
   ])('a call that places %s does not parse', (_why, file) => {

@@ -24,14 +24,18 @@ struct MacPermissionProbe: PermissionProbe {
   /// Automation of Messages, asked of the system; with `prompt` macOS shows its prompt when it has
   /// never been answered. macOS attributes this request to the main app, so the
   /// prompt names Grover, the main app, and needs the main app's usage string.
-  func automation(prompt: Bool) -> PermissionState {
+  func automation(prompt: Bool, failed: (Int) -> Void = { _ in }) -> PermissionState {
     var target = AEAddressDesc()
     let bundle = "com.apple.MobileSMS"
     let made = AECreateDesc(DescType(typeApplicationBundleID), bundle, bundle.utf8.count, &target)
-    guard made == noErr else { return .unknown }
+    guard made == noErr else {
+      failed(abs(Int(made)))
+      return .unknown
+    }
     defer { AEDisposeDesc(&target) }
     let status = AEDeterminePermissionToAutomateTarget(
       &target, AEEventClass(typeWildCard), AEEventID(typeWildCard), prompt)
+    if status != noErr { failed(abs(Int(status))) }
     switch status {
     case noErr: return .granted
     case OSStatus(errAEEventNotPermitted): return .missing
@@ -42,5 +46,9 @@ struct MacPermissionProbe: PermissionProbe {
 
 /// `check_automation`: asks with the prompt allowed, so a first send never waits on it.
 struct MacAutomationCheck: AutomationCheck {
-  func ask() async { _ = MacPermissionProbe().automation(prompt: true) }
+  let log: PartLog
+
+  func ask() async {
+    _ = MacPermissionProbe().automation(prompt: true) { log.log(.automationRefused, $0) }
+  }
 }

@@ -72,6 +72,14 @@ export function externalAllowed(url: string): boolean {
   }
 }
 
+/**
+ * the lock is on the view's own page. Electron tells
+ * `will-redirect` of its frames too: a repo's live preview is framed through Grover's open route,
+ * which redirects to the preview's own hostname, and the app may redirect within itself. Where a
+ * frame may go is the page's `frame-src`, which Chromium applies to each redirect.
+ */
+export const locksNavigation = (e: { readonly isMainFrame: boolean }): boolean => e.isMainFrame
+
 export type NavVerdict = 'allow' | 'external' | 'block'
 
 /** `will-navigate` and `will-redirect` of the main view. */

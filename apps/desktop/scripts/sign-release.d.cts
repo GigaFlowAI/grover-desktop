@@ -61,6 +61,10 @@ export function notaryOutcome(stdout: string): {
 export function gatekeeperNotarized(out: string): boolean
 export const DMG: string
 export const UPDATE_JSON: string
+export const APP_INSTALLER: string
+export function pinInstaller(text: string, team: string): string
+export function gatekeeperOff(out: string): boolean
+export function checkVerdict(verdict: string, what: string, log?: (line: string) => void): void
 export function updateJson(feed: string, team: string): string
 export function dmgCreateArgs(folder: string, dmg: string): string[]
 export function dmgSignArgs(

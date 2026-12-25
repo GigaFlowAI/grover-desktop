@@ -50,10 +50,10 @@ ZIP="Grover-mac.zip"
 IDENTITY="${GROVER_INSTALL_IDENTITY:-Grover Local}"
 TEST_KEYCHAIN="${GROVER_INSTALL_KEYCHAIN:-}"
 LOGIN_KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
-# Grover's Apple Team ID, set here once the team exists. Set: only an app signed by this
-# team installs, never one that isn't Apple-signed. Empty (until then): any team whose notarized
-# app and texts part agree, or the "Grover Local" path.
-TEAM_PIN=""
+# Grover's Apple Team ID. Set: only an app signed by this team installs, never one that isn't
+# Apple-signed. Empty: any team whose notarized app and texts part agree, or the "Grover Local" path.
+# the release workflow refuses to publish under any other team, or unsigned.
+TEAM_PIN="RTDHKQA2SS"
 # The one command that installs, updates (and with --uninstall, removes) Grover.
 INSTALL_CMD="curl -fsSL https://github.com/${REPO}/releases/latest/download/install.sh | sh"
 
@@ -62,6 +62,9 @@ fail() {
   printf '%s\n' "grover: $*" >&2
   exit 1
 }
+# which part of the install is running. The command line says nothing here; the app's own
+# updater (update.sh, which reads this file for its functions) makes it a line the app reads.
+step() { :; }
 
 # ── Pure parts (build/install.rules.spec.ts runs them under a plain POSIX sh) ──
 
@@ -123,10 +126,13 @@ release_base() {
 # 1. The zip and its .sha256 into $WORK, with curl (no GitHub login).
 download_release() {
   base="$(release_base)"
+  # https only, redirects included; GROVER_INSTALL_BASE (tests) may name a file or http.
+  proto="=https"
+  [ -z "${GROVER_INSTALL_BASE:-}" ] || proto="=https,http,file"
   say "downloading ${ZIP}, $(release_label)…"
-  curl -fsSL --retry 3 -o "${WORK}/${ZIP}" "${base}/${ZIP}" </dev/null ||
+  curl -fsSL --proto "$proto" --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o "${WORK}/${ZIP}" "${base}/${ZIP}" </dev/null ||
     fail "could not download ${base}/${ZIP}."
-  curl -fsSL --retry 3 -o "${WORK}/${ZIP}.sha256" "${base}/${ZIP}.sha256" </dev/null ||
+  curl -fsSL --proto "$proto" --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o "${WORK}/${ZIP}.sha256" "${base}/${ZIP}.sha256" </dev/null ||
     fail "could not download ${base}/${ZIP}.sha256."
 }
 
@@ -387,22 +393,29 @@ migrate_from_local() {
 # A process of the app installed at $1 running? The process list is read first and matched here:
 # piped into grep, grep's own command line (which holds the path) would always match.
 app_running() {
-  procs="$(ps -axo command=)"
+  # A space before the path, so /Applications isn't found inside /Users/someone/Applications.
+  # LC_ALL=C: else tr stops at the first byte that isn't UTF-8, and a Grover listed after it is missed.
+  procs=" $(ps -axo command= | LC_ALL=C tr '\n' ' ')"
   case "$procs" in
-    *"$1/Contents/MacOS/${APP_NAME}"*) return 0 ;;
+    *" $1/Contents/MacOS/${APP_NAME} "*) return 0 ;;
   esac
   return 1
 }
 
 bundle_id_of() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null || true; }
 
-install_app() {
+# Steps 1 and 2: the download into $WORK, checked, unpacked and signed (or, Apple-signed, checked).
+# Sets $app and $kind; nothing outside $WORK changes but the "Grover Local" identity, made once.
+prepare_app() {
   # 1. The download, checked.
+  step download
   download_release
+  step checksum
   checksum_file_ok "${WORK}/${ZIP}.sha256" || fail "the release's checksum file isn't one I can read."
   (cd "$WORK" && shasum -a 256 -c "${ZIP}.sha256" >/dev/null) ||
     fail "the download doesn't match the release's SHA-256; nothing was installed."
   say "checksum OK."
+  step contents
   ditto -x -k "${WORK}/${ZIP}" "${WORK}/unzipped" || fail "could not unpack ${ZIP}."
   app="${WORK}/unzipped/${APP_NAME}.app"
   [ "$(bundle_id_of "$app")" = "$BUNDLE_ID" ] || fail "the download isn't Grover (${BUNDLE_ID})."
@@ -411,40 +424,114 @@ install_app() {
 
   # 2. Apple-signed: checked as it is. Otherwise signed here with "Grover Local".
   kind="$(signer_of "$app")"
+  step signer
   problem="$(pin_problem "$kind")"
   [ -z "$problem" ] || fail "$problem"
   case "$kind" in
-    signed:*) verify_signed "$app" "${kind#signed:}" ;;
+    signed:*)
+      step contents
+      verify_signed "$app" "${kind#signed:}"
+      ;;
     *)
+      step signing
       ensure_identity
       say "signing Grover with \"${IDENTITY}\" (${HASH})…"
       sign_app "$app"
       ;;
   esac
+}
 
-  # 3. Installed; an update replaces the app in place (same path, same signer: the grants stay).
+# an earlier run that was cut off (the power, a kill) can leave the old app only at $old, or
+# beside an app in its place that doesn't verify. The old one is then the installed app: it goes back
+# before anything asks what is installed, so no refusal is skipped and it is never deleted as a
+# leftover. Another app, or one that is running, is left alone.
+recover_app() {
+  # What a recovery that was itself cut off had left to delete.
+  [ ! -e "$dest" ] || rm -rf "${DIR:?}/.${APP_NAME}.app.broken"
+  [ -e "$old" ] && [ "$(bundle_id_of "$old")" = "$BUNDLE_ID" ] || return 0
+  if [ -e "$dest" ]; then
+    [ "$(bundle_id_of "$dest")" = "$BUNDLE_ID" ] || return 0
+    ! codesign --verify --deep --strict "$dest" 2>/dev/null || return 0
+    codesign --verify --deep --strict "$old" 2>/dev/null || return 0
+  fi
+  ! app_running "$dest" || return 0
+  say "an earlier update was cut off; putting the Grover it kept back."
+  swap_back "$dest" "$old" "${DIR}/.${APP_NAME}.app.broken"
+}
+
+# Step 3, before anything changes: may $kind go in at $DIR? Sets $dest, $stage, $old and $was.
+check_dest() {
   dest="${DIR}/${APP_NAME}.app"
+  stage="${DIR}/.${APP_NAME}.app.installing"
+  old="${DIR}/.${APP_NAME}.app.previous"
+  step folder
   mkdir -p "$DIR" 2>/dev/null || fail "can't make ${DIR}."
   [ -w "$DIR" ] || fail "can't write to ${DIR}. Ask an admin of this Mac, or install for yourself only: --dir \"${HOME}/Applications\"."
+  recover_app || fail "could not put the Grover kept at ${old} back."
   if [ -e "$dest" ] && [ "$(bundle_id_of "$dest")" != "$BUNDLE_ID" ]; then
     fail "${dest} is another app, not Grover; nothing was changed."
   fi
-  if app_running "$dest"; then
-    fail "Grover is running. Quit it (Grover > Quit Grover), then run this again."
-  fi
+  step signer
   was="$(installed_kind "$dest")"
   problem="$(change_problem "$was" "$kind")"
   [ -z "$problem" ] || fail "$problem"
+}
+
+# puts the app staged at $2 in the place of $1 with two renames in one folder, the old one
+# kept at $3 until the caller has checked the new one. A rename that fails puts the old one back.
+# check_dest ran first, so anything at $3 is a leftover (recover_app).
+swap_in() {
+  dest="$1"
+  stage="$2"
+  old="$3"
+  if [ -e "$dest" ]; then rm -rf "${old:?}" || return 1; fi
+  if [ -e "$dest" ]; then mv "$dest" "$old" || return 1; fi
+  if ! mv "$stage" "$dest"; then
+    [ ! -e "$old" ] || mv "$old" "$dest"
+    return 1
+  fi
+}
+
+# puts the old app at $2 back in the place of the one at $1, which goes to $3 and is deleted
+# last: two renames, so a cut-off here never leaves half an app in place.
+swap_back() {
+  dest="$1"
+  bad="$3"
+  [ -e "$2" ] || return 1
+  rm -rf "${bad:?}" || return 1
+  if [ -e "$dest" ]; then mv "$dest" "$bad" || return 1; fi
+  if ! mv "$2" "$dest"; then
+    [ ! -e "$bad" ] || mv "$bad" "$dest"
+    return 1
+  fi
+  rm -rf "${bad:?}" || true
+}
+
+install_app() {
+  prepare_app
+  # 3. Installed; an update replaces the app in place (same path, same signer: the grants stay).
+  check_dest
+  if app_running "$dest"; then
+    fail "Grover is running. Quit it (Grover > Quit Grover), then run this again."
+  fi
   updating=""
   [ -d "$dest" ] && updating="1"
   # 4. from "Grover Local" to Apple-signed (the old part is stopped once the new app is in).
   migrating=""
   is_migration "$was" "$kind" && migrating="1"
-  stage="${DIR}/.${APP_NAME}.app.installing"
+  step copy
   rm -rf "${stage:?}"
-  ditto "$app" "$stage"
-  rm -rf "${dest:?}"
-  mv "$stage" "$dest"
+  ditto "$app" "$stage" || fail "could not copy Grover to ${DIR}; nothing was changed."
+  step swap
+  # Ctrl-C waits until one whole app is in place (a second or two).
+  trap '' INT TERM HUP
+  swap_in "$dest" "$stage" "$old" || fail "could not put the new Grover in ${DIR}; the old one is still there."
+  if ! codesign --verify --deep --strict "$dest"; then
+    if swap_back "$dest" "$old" "$stage"; then fail "the installed app doesn't verify; the old one was put back."; fi
+    fail "the installed app doesn't verify."
+  fi
+  trap 'exit 130' INT TERM HUP
+  rm -rf "${old:?}"
   # A new mtime makes Finder and the Dock read the bundle again (its icon), not a cached one.
   touch "$dest"
   # The texts part keeps running from the old copy until restarted; launchd starts the new one.
@@ -467,8 +554,9 @@ migration_steps() {
 
 Grover is now signed by Apple (Developer ID, team $1) instead of "Grover Local", so macOS
 treats it as a new signer:
-  - the Full Disk Access and Automation you gave the old "Grover" were reset: give them again
-    (steps 5 and 6 below);
+  - every permission you gave the old "Grover" was reset. Give Full Disk Access and Automation
+    again (steps 5 and 6 below); macOS asks again for the microphone, the camera and screen
+    recording the first time you use them;
   - texts were turned off on this Mac: turn them on again in the app (step 4);
   - the first time it opens, macOS may ask whether Grover can use "Grover Safe Storage" in your
     keychain: enter your password and click Always Allow (you stay signed in);
@@ -489,10 +577,10 @@ Next:
   3. Connect this Mac: in "Set up Grover on your Mac", tap Connect this Mac.
   4. Turn on texts: tap Turn on texts, and Allow in the "Grover" dialog.
   5. Give "Grover" Full Disk Access, so it can read your texts: System Settings > Privacy &
-     Security > Full Disk Access, then turn on "Grover". It is the texts part nested inside the
-     app; if it isn't listed, click +, press Cmd+Shift+G and paste
-       $1/Contents/Library/LoginItems/Grover.app
-     Then quit Grover and open it again.
+     Security > Full Disk Access, then turn on "Grover" (this app). If it isn't listed, click +,
+     press Cmd+Shift+G and paste
+       $1
+     If macOS asks, click Quit & Reopen.
   6. The first time Grover sends a text you approved, macOS asks to let "Grover" control
      Messages: Allow.
 
@@ -545,6 +633,10 @@ uninstall_app() {
     act rm -rf "${dest:?}"
     [ -n "$DRY_RUN" ] || say "removed ${dest}"
   fi
+  # What an update may have left hidden beside it.
+  for d in installing previous broken; do
+    if [ -e "${DIR}/.${APP_NAME}.app.${d}" ]; then act rm -rf "${DIR:?}/.${APP_NAME}.app.${d}"; fi
+  done
   # 5. What the app kept: its support folder (the texts part's too), caches, logs and settings.
   for d in \
     "${HOME}/Library/Application Support/${APP_NAME}" \

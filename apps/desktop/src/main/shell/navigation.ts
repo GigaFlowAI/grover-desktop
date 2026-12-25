@@ -1,6 +1,11 @@
 import { shell, type WebContents } from 'electron'
 import type { Log } from './log'
-import { externalAllowed, navigationVerdict, type TrustedOrigins } from './origins.rules'
+import {
+  externalAllowed,
+  locksNavigation,
+  navigationVerdict,
+  type TrustedOrigins,
+} from './origins.rules'
 
 // the navigation lock of the main view. A page or a
 // redirect may go to a Grover origin or an OAuth origin; anything else is cancelled and, if it is
@@ -12,7 +17,8 @@ export function openExternal(url: string, log: Log): void {
 }
 
 export function lockNavigation(wc: WebContents, t: TrustedOrigins, log: Log): void {
-  const check = (e: { url: string; preventDefault(): void }): void => {
+  const check = (e: { url: string; isMainFrame: boolean; preventDefault(): void }): void => {
+    if (!locksNavigation(e)) return
     const verdict = navigationVerdict(e.url, t)
     if (verdict === 'allow') return
     e.preventDefault()

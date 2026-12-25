@@ -36,6 +36,7 @@ import {
   ptyHandlers,
   screenHandlers,
   setupHandlers,
+  updateHandlers,
   claudeHandlers,
 } from '../main/shell/bridge-handlers'
 import { createAppAccount, type AppAccount } from '../main/shell/app-account'
@@ -43,6 +44,7 @@ import type { ClaudeCode } from '../main/pty/claude-code'
 import type { PtyBridge } from '../main/pty/pty-bridge'
 import { unsupportedPtyBridge } from '../main/pty/pty-unsupported'
 import { unsupportedScreenBridge, type ScreenBridge } from '../main/screen/screen-api'
+import { noUpdateBridge, type UpdateBridge } from '../main/updates/update-api'
 import { createSetup, type SetupPort } from '../main/setup/setup'
 import {
   appApi,
@@ -52,6 +54,7 @@ import {
   ptyApi,
   screenApi,
   setupApi,
+  updateApi,
 } from '../preload/api'
 import type { PersonTabs } from '../main/browser/person-tabs'
 import { fakePersonTabs } from './browser'
@@ -85,6 +88,8 @@ export interface FakeBridgeHostOptions {
   readonly claude?: ClaudeCode
   /** `screen@1`. Default: none here (every call answers `unsupported`). */
   readonly screen?: ScreenBridge
+  /** `update@1`. Default: there is never an update. */
+  readonly update?: UpdateBridge
 }
 
 export interface FakeBridgeHost {
@@ -134,6 +139,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
   const browser = o.browser ?? fakePersonTabs()
   const ptys = o.ptys ?? unsupportedPtyBridge()
   const screen = o.screen ?? unsupportedScreenBridge()
+  const update = o.update ?? noUpdateBridge()
   const account = createAppAccount([ptys, screen])
   let shownId: TabId | null = null
   const refused: ChannelName[] = []
@@ -191,6 +197,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     ...browserHandlers(browser, make),
     ...ptyHandlers(ptys, account, make),
     ...screenHandlers(screen, make),
+    ...updateHandlers(update, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const invoke: FakeBridgeHost['invoke'] = (channel, raw, sender = mainFrame) => {
@@ -266,6 +273,12 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
         if (!allowMainFrameOf(origin)(sender) || channel !== BRIDGE_EVENTS.screenEnded.channel)
           return () => undefined
         return screen.onEnded((why) => fn(why))
+      }),
+      // update@1's event also goes only to the app's main view.
+      update: updateApi(call, (channel, fn) => {
+        if (!allowMainFrameOf(origin)(sender) || channel !== BRIDGE_EVENTS.updateChanged.channel)
+          return () => undefined
+        return update.onChange((state) => fn(state))
       }),
     }
   }

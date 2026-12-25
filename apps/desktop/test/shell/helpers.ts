@@ -14,11 +14,14 @@ const root = join(__dirname, '..', '..')
 export const SHOTS =
   process.env['GROVER_SHOT_DIR'] ?? join(root, 'test-results', 'shell-screenshots')
 
-export async function bundleShell(): Promise<string> {
+export async function bundleShell(
+  name = 'shell-test-main',
+  entry = 'test/shell/shell-test-main.ts',
+): Promise<string> {
   await build({
     absWorkingDir: root,
     entryPoints: {
-      'shell-test-main': 'test/shell/shell-test-main.ts',
+      [name]: entry,
       preload: 'src/preload/index.ts',
       'canvas-preload': 'src/preload/canvas.ts',
     },
@@ -30,7 +33,7 @@ export async function bundleShell(): Promise<string> {
     external: ['electron'],
     logLevel: 'error',
   })
-  return join(root, 'dist', 'shell-test-main.js')
+  return join(root, 'dist', `${name}.js`)
 }
 
 export interface Running {
@@ -48,8 +51,10 @@ export async function startShell(
   mainJs: string,
   env: Record<string, string>,
   fixtures?: Fixtures,
+  /** The app's data folder to open with, kept after the app closes; else a new one, deleted. */
+  kept?: string,
 ): Promise<Running> {
-  const userData = mkdtempSync(join(tmpdir(), 'grover-desktop-e2e-'))
+  const userData = kept ?? mkdtempSync(join(tmpdir(), 'grover-desktop-e2e-'))
   const full = { GROVER_DESKTOP_ORIGIN: fixtures?.grover ?? '', ...env }
   const app = await launchApp({ main: mainJs, args: [`--user-data-dir=${userData}`], env: full })
   const inMain = <T>(code: string): Promise<T> =>
@@ -75,7 +80,7 @@ export async function startShell(
       ),
     async close() {
       await app.close().catch(() => undefined)
-      rmSync(userData, { recursive: true, force: true })
+      if (!kept) rmSync(userData, { recursive: true, force: true })
     },
   }
 }

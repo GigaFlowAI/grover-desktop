@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { MessagesStatus } from '@grover/device-protocol'
 import { createTextsControl, type MessagesControl, type PartStatus } from '../../messages/setup'
 import type { TextsSetup } from '../../setup/setup'
 import { BUILD } from '../../shell/build-flavour'
+import { settleSigner } from '../../updates/signer-move'
+import { UPDATE_STATE_DIR } from '../../updates/update-run'
 import type { CapabilityProvider, MenuEntry, ProviderContext } from '../types'
 import { controlSocketPathFor, createControlClient } from './control'
 import { appPathFrom, createListenerCheck, loadListenerNative, partPathFrom } from './listener'
@@ -25,8 +27,8 @@ export interface MacosParts {
   readonly texts: Texts
   /** the app opens at login once the person connects this Mac. */
   readonly openAppAtLogin: () => void
-  /** the nested part, `Contents/Library/LoginItems/Grover.app`: the drag tile. */
-  readonly partPath: string
+  /** the running `Grover.app`: the drag tile (macOS credits the part's grants to it). */
+  readonly appPath: string
   /** Whether this build ships the part (a dev build may not): no part, nothing to turn on or drag. */
   readonly partExists: () => boolean
 }
@@ -37,15 +39,25 @@ export interface MacosParts {
  * holds Full Disk Access, so those stay `unknown` and false.
  */
 export function messagesControlOf(texts: Texts, partExists: () => boolean): MessagesControl {
+  // a part that answers but isn't paired (revoked, ended, or its pairing cleared with the old
+  // signer) isn't running texts and never will by itself: off, so setup offers to turn them on.
+  const unpaired = (s: MessagesStatus | null): boolean =>
+    s !== null && (s.state === 'unpaired' || s.state === 'ended')
+  // why texts that are on don't answer.
+  const problemOf = (s: MessagesStatus | null): PartStatus['problem'] => {
+    if (s !== null || !texts.isOn()) return undefined
+    return texts.untrusted() ? 'helper_untrusted' : 'helper_not_answering'
+  }
   const partStatus = (s: MessagesStatus | null): PartStatus => ({
-    enabled: texts.isOn(),
-    // A part that answers but isn't paired (revoked, or ended) isn't running texts.
-    running: s !== null && s.state !== 'unpaired' && s.state !== 'ended',
+    ...(problemOf(s) ? { problem: problemOf(s)! } : {}),
+    enabled: texts.isOn() && !unpaired(s),
+    running: s !== null && !unpaired(s),
     paused: s?.paused ?? false,
     fullDiskAccess: s?.permissions.full_disk_access ?? 'unknown',
     automation: s?.permissions.automation_messages ?? 'unknown',
     background: 'unknown',
     extraGrant: false,
+    failed: texts.hasFailed(),
   })
   return {
     // While texts are on, a step waiting on a grant reads it now, not on the 30 s poll.
@@ -72,19 +84,20 @@ export function messagesControlOf(texts: Texts, partExists: () => boolean): Mess
   }
 }
 
-/** setup@1's texts calls: turn on, the panes, the drag tile. */
+/** setup@1's texts calls: turn on, the panes, the drag tile (the app). */
 export function textsSetupOf(
   ctx: ProviderContext,
   texts: Texts,
-  parts: Pick<MacosParts, 'partPath' | 'partExists'>,
+  parts: Pick<MacosParts, 'appPath' | 'partExists'>,
 ): TextsSetup {
   return {
     ...createTextsControl(messagesControlOf(texts, parts.partExists)),
     openSettings: (pane) => ctx.openSystemSettings(PANE_URLS[pane]),
     async startDrag(item) {
-      // `messages` is the only item (the protocol's enum); a build without the part can't drag it.
+      // `messages` (the protocol's only item) is the texts tile: the main app, which macOS credits
+      // with the part's Full Disk Access. A build without the part has no texts.
       if (item !== 'messages' || !parts.partExists()) return { ok: false, why: 'unavailable' }
-      return (await ctx.drag(parts.partPath)) ? { ok: true } : { ok: false, why: 'failed' }
+      return (await ctx.drag(parts.appPath)) ? { ok: true } : { ok: false, why: 'failed' }
     },
   }
 }
@@ -136,6 +149,8 @@ export function providerFrom(ctx: ProviderContext, parts: MacosParts): Capabilit
     // setup@1's texts calls: the bridge serves them, and the dev build's Developer menu.
     texts: textsSetupOf(ctx, texts, parts),
     menu,
+    beforeReplace: () => texts.suspend(),
+    afterKept: () => void texts.start().catch(() => ctx.log('texts_start_failed')),
     stop() {
       if (hostTimer) clearInterval(hostTimer)
       offHost?.()
@@ -148,18 +163,27 @@ export function providerFrom(ctx: ProviderContext, parts: MacosParts): Capabilit
 /** "Texts are on", kept in the app's user data (never anything about the texts themselves). */
 function fileSwitch(dir: string): TextsSwitch {
   const file = join(dir, 'texts.json')
+  const read = async (): Promise<{ on?: unknown; forgetOwed?: unknown }> => {
+    try {
+      return JSON.parse(await readFile(file, 'utf8')) as { on?: unknown; forgetOwed?: unknown }
+    } catch {
+      return {}
+    }
+  }
+  const write = async (next: { on?: boolean; forgetOwed?: boolean }): Promise<void> => {
+    const kept = await read()
+    await mkdir(dir, { recursive: true })
+    await writeFile(file, JSON.stringify({ ...kept, ...next }))
+  }
   return {
     async get() {
-      try {
-        return (JSON.parse(await readFile(file, 'utf8')) as { on?: unknown }).on === true
-      } catch {
-        return false
-      }
+      return (await read()).on === true
     },
-    async set(on) {
-      await mkdir(dir, { recursive: true })
-      await writeFile(file, JSON.stringify({ on }))
+    set: (on) => write({ on }),
+    async forgetOwed() {
+      return (await read()).forgetOwed === true
     },
+    setForgetOwed: (forgetOwed) => write({ forgetOwed }),
   }
 }
 
@@ -171,10 +195,11 @@ export function createProvider(ctx: ProviderContext): Promise<CapabilityProvider
   const login = loginItems(app, flavour.messagesBundleId)
   // the addon ships at `Contents/Resources/listener-check.node`.
   const partPath = partPathFrom(process.resourcesPath)
+  const appPath = appPathFrom(process.resourcesPath)
   const listener = createListenerCheck({
     native: loadListenerNative(join(process.resourcesPath, 'listener-check.node')),
     partPath,
-    appPath: appPathFrom(process.resourcesPath),
+    appPath,
     log: ctx.log,
   })
   const texts = createTexts({
@@ -190,12 +215,23 @@ export function createProvider(ctx: ProviderContext): Promise<CapabilityProvider
     log: ctx.log,
   })
   // The part may take a while to answer after a login; the app doesn't wait for it to start.
-  void texts.start().catch(() => ctx.log('texts_start_failed'))
+  // first, what an old "Grover Local" install left for the part to trip over.
+  void settleSigner({
+    resources: process.resourcesPath,
+    dir: dirname(appPath),
+    state: join(app.getPath('userData'), UPDATE_STATE_DIR),
+    inApplications: app.isInApplicationsFolder(),
+  })
+    .then((moved) => {
+      if (moved) ctx.log('signer_moved')
+      return texts.start()
+    })
+    .catch(() => ctx.log('texts_start_failed'))
   return Promise.resolve(
     providerFrom(ctx, {
       texts,
       openAppAtLogin: () => login.openAppAtLogin(),
-      partPath,
+      appPath,
       partExists: () => existsSync(partPath),
     }),
   )

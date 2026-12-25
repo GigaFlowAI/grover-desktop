@@ -38,6 +38,8 @@ export interface ControlClient {
   /** The answer, or null when the part didn't answer (not running, refused us, timed out). */
   send(cmd: Exclude<ControlCommand, 'pair'>): Promise<ControlAnswer | null>
   pair(code: string): Promise<ControlAnswer | null>
+  /** the last command was refused because the listener couldn't be verified. */
+  untrusted(): boolean
 }
 
 export function createControlClient(d: {
@@ -52,6 +54,7 @@ export function createControlClient(d: {
 }): ControlClient {
   const connect = d.connect ?? ((path: string) => createConnection(path))
   let next = 1
+  let refused = false
 
   function ask(request: ControlRequest, ms: number): Promise<ControlAnswer | null> {
     let line: string
@@ -70,6 +73,7 @@ export function createControlClient(d: {
         settled = true
         clearTimeout(timer)
         sock.destroy()
+        refused = code === 'control_listener_refused'
         if (code) d.log(code, { cmd: request.cmd })
         resolve(answer)
       }
@@ -104,6 +108,7 @@ export function createControlClient(d: {
   }
 
   return {
+    untrusted: () => refused,
     send: (cmd) => ask({ v: CONTROL_VERSION, id: id(), cmd }, d.timeoutMs ?? CONTROL_TIMEOUT_MS),
     pair: (code) =>
       ask({ v: CONTROL_VERSION, id: id(), cmd: 'pair', code }, d.pairTimeoutMs ?? PAIR_TIMEOUT_MS),

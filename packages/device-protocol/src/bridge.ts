@@ -42,7 +42,10 @@ export const SETUP_PANES = [
 export type SetupPane = (typeof SETUP_PANES)[number]
 export const setupPaneSchema = z.enum(SETUP_PANES)
 
-/** what `startDrag` can drag: the Messages part's tile, labelled Grover. */
+/**
+ * what `startDrag` can drag. `messages` is the texts tile, labelled Grover: since
+ * macOS credits the part's Mac permissions to the main Grover app, it drags the main app.
+ */
 export const SETUP_DRAG_ITEMS = ['messages'] as const
 export type SetupDragItem = (typeof SETUP_DRAG_ITEMS)[number]
 export const setupDragItemSchema = z.enum(SETUP_DRAG_ITEMS)
@@ -72,8 +75,16 @@ const permissionState = z.enum(PERMISSION_STATES)
  * `off`: texts are not turned on. `starting`: turned on, the Messages part is not answering yet.
  * `on`: the part is running (its permissions say whether it is ready).
  */
-export const TEXTS_SETUP_STATES = ['off', 'starting', 'on'] as const
+export const TEXTS_SETUP_STATES = ['off', 'starting', 'on', 'failed'] as const
 export type TextsSetupState = (typeof TEXTS_SETUP_STATES)[number]
+
+/**
+ * why texts that are turned on aren't running, where the app can tell. Set only with
+ * `state: 'starting'`; an older app never sends it. `helper_untrusted`: the app refused the
+ * process on the part's socket. A part that answers but isn't paired is `off`, not stuck.
+ */
+export const TEXTS_PROBLEMS = ['helper_not_answering', 'helper_untrusted'] as const
+export type TextsProblem = (typeof TEXTS_PROBLEMS)[number]
 
 /** Whether macOS lets the part run in the background (Login Items › Allow in the Background). */
 export const BACKGROUND_STATES = ['allowed', 'needs_approval', 'unknown'] as const
@@ -88,8 +99,13 @@ export const textsSetupStatusSchema = z.strictObject({
     automation_messages: permissionState,
   }),
   background: z.enum(BACKGROUND_STATES),
-  /** the app itself (not the part) was given Full Disk Access too. Only warns. */
+  /**
+   * The app itself (not the part) was given Full Disk Access too. Kept so the page and older apps
+   * read each other's status; that is the grant that works (macOS credits the part's access to
+   * the app), so no words.
+   */
   extraGrant: z.boolean(),
+  problem: z.enum(TEXTS_PROBLEMS).exactOptional(),
 })
 export type TextsSetupStatus = z.infer<typeof textsSetupStatusSchema>
 
@@ -182,11 +198,11 @@ export function textsSteps(texts: TextsSetupStatus): SetupSteps {
 
 // ---- The words of each step. "Grover" is the only name. ----
 
-/** the drag tile's label: the Messages part's own name, which is the app's. */
+/** the drag tile's label: the main Grover app's name. */
 export const DRAG_TILE_LABEL = 'Grover'
 
-/** how long after Open System Settings the step says how to tell the two Grover rows apart. */
-export const WRONG_APP_HINT_MS = 60_000
+/** how long after Open System Settings the step says it is still waiting. */
+export const STILL_WAITING_HINT_MS = 60_000
 
 export interface StepWords {
   readonly title: string
@@ -207,7 +223,7 @@ export const STEP_WORDS: Readonly<Record<SetupStepId, StepWords>> = {
       'Open System Settings',
       'Drag this tile into Full Disk Access',
       'Turn it on',
-      'Drag this icon, not Grover from Applications.',
+      'If macOS asks, click Quit & Reopen.',
     ],
     button: 'Open System Settings',
     waiting: 'Waiting for Full Disk Access… (checks itself)',
@@ -215,7 +231,8 @@ export const STEP_WORDS: Readonly<Record<SetupStepId, StepWords>> = {
   automation_messages: {
     title: 'Let Grover use Messages',
     why: 'macOS asks once before Grover can hand a text to Messages.',
-    todo: ['Click Allow when macOS asks about Messages'],
+    // macOS asks only while Messages is running (else it answers -600): open it first.
+    todo: ['Open the Messages app', 'Click Ask now', 'Click Allow when macOS asks about Messages'],
     button: 'Ask now',
     waiting: 'Waiting for you to allow Grover to use Messages…',
   },
@@ -230,10 +247,8 @@ export const STEP_WORDS: Readonly<Record<SetupStepId, StepWords>> = {
 
 export const SETUP_HINTS = {
   /** Full Disk Access still missing 60 s after Open System Settings. */
-  wrongApp:
-    'Drag the Grover icon from this window into the list and turn it on. Adding Grover from Applications doesn’t turn on texts.',
-  /** the part reports the app was granted too. Only a warning: texts keep working. */
-  addedTwice: 'Grover was added twice. Remove the one you added from Applications.',
+  stillWaiting:
+    'Still waiting? Drag the Grover tile from this window into the list, then turn it on.',
 } as const
 
 export const SETUP_DONE_WORDS = {
@@ -254,9 +269,8 @@ export function setupHints(
   if (
     texts.permissions.full_disk_access !== 'granted' &&
     sinceSettingsOpenedMs !== null &&
-    sinceSettingsOpenedMs >= WRONG_APP_HINT_MS
+    sinceSettingsOpenedMs >= STILL_WAITING_HINT_MS
   )
-    hints.push(SETUP_HINTS.wrongApp)
-  if (texts.extraGrant) hints.push(SETUP_HINTS.addedTwice)
+    hints.push(SETUP_HINTS.stillWaiting)
   return hints
 }

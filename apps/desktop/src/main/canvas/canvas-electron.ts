@@ -22,6 +22,9 @@ export function electronCanvasViews(window: BaseWindow, origin: string): CanvasV
         partition,
         preload: canvasPreloadPath(),
         additionalArguments: [`--${CANVAS_ARG}=${threadId}`],
+        // a key counts as the person's input in the page that gets it, so a page
+        // that took the keyboard as it loaded could send words on the next key they typed elsewhere.
+        focusOnNavigation: false,
       })
       const wc = view.webContents
       const ses = wc.session

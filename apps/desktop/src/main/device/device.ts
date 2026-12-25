@@ -22,7 +22,7 @@ import type { CanvasInputs } from '../canvas-apps/canvas-inputs'
 import type { FolderReader } from '../folder/folder-reader'
 import type { Log } from '../compose'
 import { guardMessage, refusalFrame } from './capability-guard'
-import { createChildPair, type ChildPairResult } from './child-pair'
+import { createChildPair, type ChildAsks } from './child-pair'
 import { createGate, createIdle } from './limits'
 import { createManifestSender } from './manifest-sender'
 import { noticeOf, tabNotification } from './notify'
@@ -75,7 +75,7 @@ export interface DeviceEnv {
   readonly inputs?: CanvasInputs
 }
 
-export interface Device {
+export interface Device extends ChildAsks {
   /** Loads the saved pairing and, when there is one, dials out. */
   start(): Promise<void>
   stop(): Promise<void>
@@ -91,8 +91,6 @@ export interface Device {
   onState(fn: (s: DeviceState) => void): () => void
   /** The network came back or the computer woke: reconnect now. */
   retryNow(): void
-  /** a one-use code for a child device (the Messages part), for its PKCE challenge. */
-  childPair(vendor: string, challenge: string): Promise<ChildPairResult>
   /** `pty@1`'s launch: a grant's `pty.plan` ask and its answer, on this socket (protocol 1.4). */
   planChannel(): PlanChannel
 }
@@ -146,6 +144,7 @@ export function createDevice(env: DeviceEnv): Device {
         protocol: PROTOCOL,
         manifest: env.manifest(),
         tools: toolsList(),
+        name: env.deviceName,
       }),
     onFrame: (frame, generation) => void onFrame(frame, generation),
     onState: (s) => {
@@ -363,6 +362,7 @@ export function createDevice(env: DeviceEnv): Device {
     },
     retryNow: () => sock.retryNow(),
     childPair: (vendor, challenge) => childPairing.ask(vendor, challenge),
+    childEnd: (vendor) => childPairing.end(vendor),
     planChannel: () => sock.planChannel(),
   }
 }

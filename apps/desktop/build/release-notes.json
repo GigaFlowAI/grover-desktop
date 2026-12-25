@@ -1,0 +1,19 @@
+{
+  "next": [],
+  "0.2.5": [
+    "Grover for Mac is now signed and notarized by Apple.",
+    "macOS asks for permissions again, this once: give Grover Full Disk Access again, and allow the others when asked.",
+    "Texts are off after this update. Tap Turn on texts to turn them back on.",
+    "macOS may ask for your Mac password once. Click Always Allow so this Mac stays connected.",
+    "Turning on texts asks for Full Disk Access for Grover itself, so there is one Grover to find in System Settings.",
+    "From now on Grover updates itself and asks before it restarts.",
+    "Calls in Grover can use your microphone and camera.",
+    "If texts can't start after an update, Grover tries to restart them, and you can still turn them off.",
+    "An app in a group chat no longer takes your typing when it loads or reloads.",
+    "Updating is safer: if a new version can't be put in place, the one you have stays."
+  ],
+  "0.2.4": [
+    "Apps in a chat can fill the Grover window or the whole screen.",
+    "Games in a chat can hold the mouse pointer while you play."
+  ]
+}

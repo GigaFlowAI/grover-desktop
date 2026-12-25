@@ -143,7 +143,9 @@ test('the texts steps on a Mac, one at a time, with the drag tile', async () => 
   await click(r, 'turnon')
   const fda = await until(r, 'Let Grover read your texts')
   expect(fda).toContain('Texts, step 1 of 2')
-  expect(fda).toContain('Drag this icon, not Grover from Applications.')
+  expect(fda).toContain('Drag this tile into Full Disk Access')
+  expect(fda).toContain('If macOS asks, click Quit & Reopen.')
+  expect(fda).not.toContain('from Applications')
   expect(await r.inMain<string>(`document.getElementById('tile').innerText`)).toContain('Grover')
   screenshot('setup-03-full-disk-access')
 
@@ -157,18 +159,22 @@ test('the texts steps on a Mac, one at a time, with the drag tile', async () => 
     'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
   ])
 
-  // 60 s later with no grant, the step says how to tell the two Grover rows apart; the
-  // part reporting the app's own grant adds "added twice" (a warning only).
+  // 60 s later with no grant, the step says it is still waiting. The app's own grant
+  // (`extraGrant`) is the one that works (macOS credits the part's access to the app): no words.
   await r.inMain(`window.__setOpenedAt(Date.now() - 61000)`)
   await inSetup(r, `(s) => s.part.set({ extraGrant: true })`)
-  const hinted = await until(r, 'Grover was added twice')
-  expect(hinted).toContain('Adding Grover from Applications doesn’t turn on texts.')
+  const hinted = await until(r, 'Still waiting?')
+  expect(hinted).toContain(
+    'Still waiting? Drag the Grover tile from this window into the list, then turn it on.',
+  )
+  expect(hinted).not.toContain('added twice')
   screenshot('setup-04-full-disk-access-hints')
 
   // granting moves to the next step by itself (the live check).
   await inSetup(r, `(s) => { s.part.set({ extraGrant: false }); s.part.grant('full_disk_access') }`)
   const auto = await until(r, 'Let Grover use Messages')
   expect(auto).toContain('Texts, step 2 of 2')
+  expect(auto).toContain('Open the Messages app')
   screenshot('setup-05-automation')
 
   // Ask now raises the Automation prompt through the part, with the step on screen.

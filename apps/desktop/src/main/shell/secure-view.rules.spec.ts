@@ -29,6 +29,14 @@ describe('every view has the baseline', () => {
     expect(baselinePrefs({ partition: 'p' }).preload).toBeUndefined()
   })
 
+  it('only a view that asks keeps its page from taking the keyboard as it loads', () => {
+    expect(baselinePrefs({ partition: 'p', focusOnNavigation: false }).focusOnNavigation).toBe(
+      false,
+    )
+    // The app's own view and the browser tabs keep Electron's default.
+    expect(baselinePrefs({ partition: 'p' })).not.toHaveProperty('focusOnNavigation')
+  })
+
   it('no file builds a view or a window by hand; secureView() is the one place', () => {
     const own = join(__dirname, '..') // src/main: the shell and (later) tabs/, device/
     const walk = (dir: string): string[] =>

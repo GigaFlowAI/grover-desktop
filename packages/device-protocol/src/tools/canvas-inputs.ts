@@ -23,8 +23,11 @@ export const CANVAS_INPUTS_LIMITS = {
   place: 50,
   /** Files one call takes out. */
   remove: 500,
-  /** The most bytes one file has (an ask carries at most 50 MB). */
-  fileBytes: 50 * 1024 * 1024,
+  /**
+   * The most bytes one file has: a chat file's own limit. A desktop from
+   * before it takes 50 MB and refuses the whole call, so the server sends the larger ones apart.
+   */
+  fileBytes: 100 * 1024 * 1024,
   /**
    * How long the device works on one call before it answers with what it placed: under the
    * device's 30 s call limit, so its answer always arrives.
@@ -43,7 +46,7 @@ const placeShape = z.strictObject({
   name: inputNameSchema,
   /** The stored file's link and exact length (the original's, before any conversion). */
   file: fileLinkSchema.refine((f) => f.bytes <= CANVAS_INPUTS_LIMITS.fileBytes, {
-    message: 'at most an ask’s bytes',
+    message: 'at most a chat file’s bytes',
   }),
   /** the stored file is turned into this type on the way (a HEIC into a JPEG). */
   convert: z.literal('jpeg').optional(),

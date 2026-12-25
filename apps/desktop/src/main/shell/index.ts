@@ -141,6 +141,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       bindBrowserWindow(window, { viewport, zoom, offset })
       const browser = maybe(deps, 'browser')
       const ptys = maybe(deps, 'ptys')
+      const update = maybe(deps, 'update')
       const bridge = createBridge({
         origin: deps.origin,
         tabs,
@@ -152,6 +153,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         canvas,
         ...(ptys ? { ptys } : {}),
         ...(screen ? { screen: screen.share } : {}),
+        ...(update ? { update } : {}),
         claude: maybe(deps, 'claudeCode'),
         ...(browser ? { browser } : {}),
         log: (event, channel) => log(`ipc_${event}`, channel.length),
@@ -324,6 +326,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       if (start?.kind === 'pair') openLink(first ?? '')
       opts.onReady?.({ window, view, openLink })
       log('shell_ready')
+      update?.opened() // an update waiting to hear that this version opened
 
       return () => {
         clearInterval(updateTimer)

@@ -12,7 +12,8 @@
 #     app checks (Squirrel.Mac); only a signed release has them. An unsigned build is never
 #     published: if signing fails or its secrets are missing, nothing is.
 #   - not set: the app is signed ad hoc only, and install.sh signs it on your own Mac with a
-#     certificate that exists only there ("Grover Local").
+#     certificate that exists only there ("Grover Local"). Only with no team in install.sh's
+#     TEAM_PIN: with one, as in Grover's own releases, the build stops instead.
 #
 # The build job runs dependency code (pnpm install, pnpm check) and holds no secret. The sign job
 # holds the certificate and the notary key, in the protected `release` environment, and runs no
@@ -60,6 +61,15 @@ jobs:
             echo "The tag $TAG is not the app's version $version." >&2
             exit 1
           fi
+      - name: The installer takes what this release will be
+        env:
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          pin="$(sed -n 's/^TEAM_PIN="\(.*\)"$/\1/p' install.sh)"
+          if [ -n "$pin" ] && [ "$pin" != "$TEAM" ]; then
+            echo "install.sh installs only Apple team $pin's builds, and APPLE_TEAM_ID is ${TEAM:-not set}: nobody could install this release." >&2
+            exit 1
+          fi
       - name: Build the universal app
         run: node apps/desktop/scripts/release-app.cjs --out release
       - name: Check the zip
@@ -67,6 +77,8 @@ jobs:
           cd release
           shasum -a 256 -c Grover-mac.zip.sha256
           cp ../install.sh install.sh
+      - name: What this release changed (apps/desktop/build/release-notes.json)
+        run: node apps/desktop/scripts/whats-new.cjs --tag "$TAG" --out release/whats-new.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release
@@ -169,8 +181,10 @@ jobs:
           node apps/desktop/scripts/sign-release.cjs --zip release/Grover-mac.zip --out signed
           # The update feed: this version and this release's own zip.
           node apps/desktop/scripts/update-feed.cjs --tag "$TAG" --repo "$GITHUB_REPOSITORY" --out signed/releases.json
-          # The installer from this job's own checkout of the tag, not the build job's output.
-          cp install.sh signed/install.sh
+          # The installer is this job's own checkout's, not the build job's output: sign-release.cjs
+          # checked that its TEAM_PIN is this team, so it installs only this team's builds.
+          grep -qx "TEAM_PIN=\"$GROVER_TEAM_ID\"" signed/install.sh
+          node apps/desktop/scripts/whats-new.cjs --tag "$TAG" --out signed/whats-new.json
           printf '%s\n' "$GROVER_TEAM_ID" > signed/signed-by-team.txt
       - name: Forget the keychain and the key
         if: ${{ always() }}
@@ -226,6 +240,8 @@ jobs:
             [ -s "release/$f" ] || { echo "The signed build lacks $f: not publishing it." >&2; exit 1; }
           done
           (cd release && shasum -a 256 -c Grover-mac.dmg.sha256)
+          grep -qx "TEAM_PIN=\"$TEAM\"" release/install.sh ||
+            { echo "The signed build's install.sh isn't pinned to $TEAM: not publishing it." >&2; exit 1; }
       - name: An unsigned build has no download and no update feed
         if: ${{ env.SIGNED != 'true' }}
         run: rm -f release/Grover-mac.dmg release/Grover-mac.dmg.sha256 release/releases.json
@@ -260,6 +276,11 @@ jobs:
           The installer downloads \`Grover-mac.zip\` and checks it against \`Grover-mac.zip.sha256\`.
           $how
           NOTES
+          # What changed, first on the release's page too; the app's update button reads the file.
+          if [ -f release/whats-new.json ]; then
+            { echo "What's new:"; echo; jq -r '.changes[] | "- " + .' release/whats-new.json; echo; cat notes.md; } > notes-all.md
+            mv notes-all.md notes.md
+          fi
           # Squirrel.Mac installs whatever version the Latest release's feed names, older or not,
           # so only the highest release tag is marked Latest and carries the feed (a rerun of an
           # older tag publishes its files but never moves Latest back).
@@ -267,7 +288,7 @@ jobs:
             grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
           if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
           files="release/Grover-mac.zip release/Grover-mac.zip.sha256 release/install.sh"
-          for f in Grover-mac.dmg Grover-mac.dmg.sha256; do
+          for f in Grover-mac.dmg Grover-mac.dmg.sha256 whats-new.json; do
             if [ -f "release/$f" ]; then files="$files release/$f"; fi
           done
           feed=""

@@ -82,6 +82,8 @@ export function registerBridge(
     bridge.onPtySignal(toPage(BRIDGE_EVENTS.ptySignal.channel)),
     // screen@1: why a live track ended outside the page, to the main view only.
     bridge.onScreenEnded(toPage(BRIDGE_EVENTS.screenEnded.channel)),
+    // update@1: a newer release, and how getting it goes.
+    bridge.onUpdateChange(toPage(BRIDGE_EVENTS.updateChanged.channel)),
   ]
   // A committed main-frame navigation (a reload too) or a crash drops the page's attachments; the
   // PTYs run on. A navigation that never commits leaves the page as it was.

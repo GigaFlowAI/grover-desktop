@@ -243,3 +243,94 @@ test('a newer version reopens the same tab; another URL is refused', async () =>
     (u) => u === '',
   )
 })
+
+// a key counts as the person's own input in whichever page gets it, so a canvas that takes
+// the keyboard turns the next key typed for the chat's box into its send. Versions 3 and 4 of the
+// fixture canvas send on any key. Nothing here runs in the canvas with a gesture.
+
+/** The main view gets a message box, and the keyboard is in it. */
+async function focusBox(r: Running): Promise<void> {
+  await r.app.evaluate(({ BaseWindow }) => {
+    BaseWindow.getAllWindows()[0]?.focus()
+    const shell = globalThis as unknown as {
+      __shell: { handle: { view: Electron.WebContentsView } }
+    }
+    shell.__shell.handle.view.webContents.focus()
+  })
+  const focused = await waitFor(
+    () =>
+      r.inMain<boolean>(
+        `(() => { let b = document.getElementById('box'); if (!b) { b = document.createElement('textarea'); b.id = 'box'; document.body.prepend(b) } b.focus(); return document.hasFocus() && document.activeElement === b })()`,
+      ),
+    Boolean,
+  )
+  expect(focused).toBe(true)
+}
+
+/** Types `text` as the keyboard does: each key goes to the view that has the keyboard then. */
+async function type(r: Running, text: string): Promise<void> {
+  for (const key of text) {
+    await r.app.evaluate(({ webContents }, keyCode) => {
+      const wc = webContents.getFocusedWebContents()
+      if (!wc) throw new Error('no view has the keyboard')
+      for (const t of ['keyDown', 'char', 'keyUp'] as const) wc.sendInputEvent({ type: t, keyCode })
+    }, key)
+  }
+}
+
+const box = (r: Running): Promise<string> => r.inMain(`document.getElementById('box').value`)
+
+/** Every key is in the box; the canvas got none and sent nothing. */
+async function expectKept(r: Running, text: string): Promise<void> {
+  // Time for a stray key to arrive and its send to be answered.
+  await new Promise((ok) => setTimeout(ok, 500))
+  expect({
+    box: await box(r),
+    canvasKeys: await inCanvas(r, `window.__keys`),
+    sent: await r.inMain(`window.__sent`),
+  }).toEqual({ box: text, canvasKeys: [], sent: [] })
+}
+
+/** Then the person clicks the canvas's own button: that still sends. */
+async function expectClickSends(r: Running): Promise<void> {
+  await realClick(r, '#pick')
+  await waitFor(
+    () => r.inMain<unknown[]>(`window.__sent`),
+    (s) => s.length > 0,
+  )
+  expect(await r.inMain(`window.__sent`)).toEqual([{ threadId: T, words: 'picked Fri AM' }])
+}
+
+test('a canvas that reloads itself while the person types leaves the keys in the box and sends nothing; a real click still sends', async () => {
+  const r = await launch()
+  await openCanvas(r, 3)
+  await focusBox(r)
+  await type(r, 'can')
+  await inCanvas(r, `(setTimeout(() => location.reload(), 0), true)`)
+  const how = await waitFor(
+    () =>
+      inCanvas<string>(
+        r,
+        `document.readyState + ' ' + performance.getEntriesByType('navigation')[0].type`,
+      ).catch(() => ''), // the page is between loads
+    (s) => s === 'complete reload',
+  )
+  expect(how).toBe('complete reload')
+  await type(r, 'help')
+  await expectKept(r, 'canhelp')
+  await expectClickSends(r)
+})
+
+test('a canvas that opens, then a new version, while the person types leaves the keys in the box and sends nothing; a real click still sends', async () => {
+  const r = await launch()
+  await focusBox(r)
+  await type(r, 'can')
+  await openCanvas(r, 3)
+  await type(r, 'you')
+  await expectKept(r, 'canyou')
+  await openCanvas(r, 4)
+  expect(await canvasUrl(r)).toBe(url(4))
+  await type(r, 'help')
+  await expectKept(r, 'canyouhelp')
+  await expectClickSends(r)
+})

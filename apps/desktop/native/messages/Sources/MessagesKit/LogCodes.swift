@@ -26,6 +26,9 @@ public enum LogCode: String, CaseIterable, Sendable {
   case pausedOn = "paused_on"
   case pausedOff = "paused_off"
   case permissionChecked = "permission_checked"
+  /// asking macOS for Automation of Messages didn't end in a yes. The detail is macOS's
+  /// status without its minus sign: 1743 said no, 1744 not asked yet, 600 Messages not running.
+  case automationRefused = "automation_refused"
   case forgotten
   case restartAsked = "restart_asked"
   case controlListening = "control_listening"

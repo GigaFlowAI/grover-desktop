@@ -2,7 +2,7 @@ import type { ControlAnswer, ControlCommand, MessagesStatus } from '@grover/devi
 import type { HostDevice } from '../types'
 import type { ControlClient } from './control'
 import type { LoginItems } from './login-item'
-import { createTexts, type TextsSwitch } from './texts'
+import { createTexts, PART_REREGISTERS, type TextsSwitch } from './texts'
 
 // texts' lifecycle with the app, against a fake
 // Messages part (the control socket's answers), fake login items, a fake host and a fake clock.
@@ -24,7 +24,9 @@ interface Rig {
   readonly asked: { vendor: string; challenge: string }[]
   part: MessagesStatus | null
   pairAnswer: ControlAnswer | null
-  readonly sw: TextsSwitch & { on: boolean }
+  readonly sw: TextsSwitch & { on: boolean; owed: boolean }
+  /** The vendors whose device the app asked the server to end. */
+  readonly ended: string[]
   readonly texts: ReturnType<typeof createTexts>
   /** Runs the status poll once (as its 30 s timer would). */
   poll(): Promise<void>
@@ -36,6 +38,10 @@ function rig(
     host?: 'connected' | 'unpaired'
     appVersion?: string
     neverStarts?: boolean
+    /** A stale launchd job (the app was replaced): registering starts nothing until it's removed. */
+    stale?: boolean
+    /** The server can't be reached to end the part's device. */
+    offline?: boolean
   } = {},
 ): Rig {
   let clock = 0
@@ -58,15 +64,23 @@ function rig(
   const control: ControlClient = {
     send: (cmd) => (r.sent.push(cmd), Promise.resolve(answer(cmd))),
     pair: (code) => (r.sent.push(`pair ${code}`), Promise.resolve(r.pairAnswer)),
+    untrusted: () => false,
   }
+  let stale = o.stale ?? false
+  const ended: string[] = []
   const login: LoginItems = {
     registerPart: () => {
       r.login.push('register')
-      if (!o.neverStarts) r.part ??= { ...base, version: o.appVersion ?? '1.4.0' }
+      if (!o.neverStarts && !stale) r.part ??= { ...base, version: o.appVersion ?? '1.4.0' }
     },
     unregisterPart: () => {
       r.login.push('unregister')
       r.part = null
+    },
+    clearPart: () => {
+      r.login.push('clear')
+      stale = false
+      return Promise.resolve()
     },
     openAppAtLogin: () => void r.login.push('open-at-login'),
   }
@@ -77,9 +91,13 @@ function rig(
       r.asked.push({ vendor, challenge })
       return Promise.resolve({ ok: true, code: 'K7M2P9QX' })
     },
+    childEnd: (vendor) => (ended.push(vendor), Promise.resolve(!o.offline)),
   }
   const sw = {
     on: o.on ?? false,
+    owed: false,
+    forgetOwed: () => Promise.resolve(sw.owed),
+    setForgetOwed: (v: boolean) => ((sw.owed = v), Promise.resolve()),
     get: () => Promise.resolve(sw.on),
     set: (v: boolean) => ((sw.on = v), Promise.resolve()),
   }
@@ -99,7 +117,7 @@ function rig(
     polled?.()
     await new Promise((res) => setImmediate(res))
   }
-  return Object.assign(r, { sw, texts, poll })
+  return Object.assign(r, { sw, texts, poll, ended })
 }
 
 describe('texts on, off and with the app', () => {
@@ -129,7 +147,13 @@ describe('texts on, off and with the app', () => {
     const r = rig({ neverStarts: true })
     expect(await r.texts.enable()).toEqual({ ok: false, why: 'part_never_started' })
     expect(r.sw.on).toBe(false)
-    expect(r.login).toEqual(['register', 'unregister'])
+    // Registered, then twice more from nothing, then given up and unregistered.
+    expect(r.login).toEqual([
+      'register',
+      ...['unregister', 'clear', 'register'],
+      ...['unregister', 'clear', 'register'],
+      'unregister',
+    ])
   })
 
   it('a part that answered, then went quiet while pairing, is part_not_running (retrying may work)', async () => {
@@ -228,5 +252,72 @@ describe('texts on, off and with the app', () => {
     r.texts.stop()
     expect(r.sent).toEqual(before)
     expect(r.login).toEqual(['register'])
+  })
+
+  it('after an update leaves a stale job, start removes it, registers again and texts run', async () => {
+    const r = rig({ on: true, stale: true })
+    await r.texts.start()
+    expect(r.login).toEqual(['register', 'unregister', 'clear', 'register'])
+    expect(r.texts.status()).not.toBeNull()
+    expect(r.texts.hasFailed()).toBe(false)
+  })
+
+  it('a part that never answers has failed after a bounded number of tries, until it answers', async () => {
+    const r = rig({ on: true, neverStarts: true })
+    await r.texts.start()
+    expect(r.login.filter((c) => c === 'register')).toHaveLength(1 + PART_REREGISTERS)
+    expect(r.texts.hasFailed()).toBe(true)
+    r.part = { ...base, state: 'connected' }
+    await r.poll()
+    expect(r.texts.hasFailed()).toBe(false)
+  })
+
+  it('Turn off texts on a part that can’t start ends its device at the server, then owes a forget', async () => {
+    const r = rig({ on: true, neverStarts: true })
+    await r.texts.start()
+    expect(await r.texts.disable()).toEqual({ ok: true })
+    expect(r.ended).toEqual(['imessage'])
+    expect(r.sw).toMatchObject({ on: false, owed: true })
+    expect(r.login.slice(-1)).toEqual(['unregister'])
+    expect(r.texts.hasFailed()).toBe(false)
+  })
+
+  it('with the server unreachable too, texts stay on and the part stays registered', async () => {
+    const r = rig({ on: true, neverStarts: true, offline: true })
+    await r.texts.start()
+    expect(await r.texts.disable()).toEqual({ ok: false, why: 'part_not_running' })
+    expect(r.sw).toMatchObject({ on: true, owed: false })
+    expect(r.login.slice(-1)).toEqual(['register'])
+  })
+
+  it('a part that owes a forget drops its old tokens before it is paired again', async () => {
+    const r = rig()
+    r.sw.owed = true
+    r.part = { ...base, state: 'reconnecting' } // it still holds tokens the server ended
+    r.pairAnswer = { v: 1, id: 1, ok: true, status: { ...base, state: 'connecting' } }
+    expect(await r.texts.enable()).toEqual({ ok: true })
+    expect(r.sent).toEqual(['status', 'forget', 'status', 'pair_begin', 'pair K7M2P9QX'])
+    expect(r.sw.owed).toBe(false)
+  })
+
+  it('before an update the part is unregistered and texts stay on; kept, it returns', async () => {
+    const r = rig({ on: true })
+    await r.texts.start()
+    r.texts.suspend()
+    expect(r.login).toEqual(['register', 'unregister', 'clear'])
+    expect(r.sw.on).toBe(true)
+    await r.texts.start()
+    expect(r.login.slice(-1)).toEqual(['register'])
+    expect(r.texts.status()).not.toBeNull()
+  })
+
+  it('a bring-up under way does not register the part again after suspend', async () => {
+    const r = rig({ on: true, neverStarts: true })
+    const starting = r.texts.start()
+    await new Promise((res) => setImmediate(res))
+    r.texts.suspend()
+    const at = r.login.length
+    await starting
+    expect(r.login.slice(at)).toEqual([])
   })
 })

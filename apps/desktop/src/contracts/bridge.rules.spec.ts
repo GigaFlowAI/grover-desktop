@@ -40,6 +40,7 @@ describe('the v1 bridge', () => {
       'browser@1',
       'pty@1',
       'screen@1',
+      'update@1',
     ])
     for (const c of Object.values(BRIDGE_CHANNELS)) expect(CAPABILITIES).toContain(c.capability)
   })
@@ -74,8 +75,8 @@ describe('the v1 bridge', () => {
 })
 
 describe('1.2.0 adds profile@1 and tabs.onInput, 1.3.0 a texts reason', () => {
-  it('removing session@1 was a major (2.0.0); setup.claude (2.1.0), screen@1 (2.2.0) and pty.chat (2.3.0) are additive', () => {
-    expect(BRIDGE_VERSION).toBe('2.3.0')
+  it('removing session@1 was a major (2.0.0); setup.claude (2.1.0), screen@1 (2.2.0), pty.chat (2.3.0) and update@1 (2.4.0) are additive', () => {
+    expect(BRIDGE_VERSION).toBe('2.4.0')
     expect(CAPABILITIES).not.toContain('session@1')
     expect(Object.values(BRIDGE_CHANNELS).map((c) => c.channel)).not.toContainEqual(
       expect.stringMatching(/^grover:session\./),
@@ -358,9 +359,10 @@ describe('2.1.0 adds Claude Code to setup, and probe’s needsSetup', () => {
       ['grover:setup.claudeStatus@1', 'setup@1'],
       ['grover:setup.claudeUse@1', 'setup@1'],
     ])
-    // 2.1.0 added channels to setup@1 only: eight capabilities then; screen@1 (2.2.0) is the ninth.
-    expect(CAPABILITIES).toHaveLength(9)
-    expect(CAPABILITIES.at(-1)).toBe('screen@1')
+    // 2.1.0 added channels to setup@1 only: eight capabilities then; screen@1 (2.2.0) is the ninth, update@1
+    // (2.4.0) the tenth.
+    expect(CAPABILITIES).toHaveLength(10)
+    expect(CAPABILITIES.at(-1)).toBe('update@1')
   })
 
   it('answers are a status or a reason; a path is bounded', () => {
@@ -463,7 +465,7 @@ describe('the screen@1 contract (bridge 2.2.0)', () => {
     expect(answer.safeParse(null).success).toBe(true)
     expect(answer.safeParse('released').success).toBe(false)
     expect(CAPABILITIES.filter((c) => c.startsWith('screen@'))).toEqual(['screen@1'])
-    expect(BRIDGE_VERSION).toBe('2.3.0')
+    expect(BRIDGE_VERSION).toBe('2.4.0')
   })
 
   it('ended carries the reason only: permission, display or account', () => {

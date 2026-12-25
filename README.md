@@ -45,8 +45,8 @@ On a Mac with macOS 14 or later (Apple silicon or Intel):
 
 Grover keeps itself up to date: when a new version is downloaded it asks to restart (Restart Now,
 or Later: it updates the next time it opens). Then tap **Connect this Mac**, **Turn on texts**,
-and give **"Grover"** (the texts part inside the app) Full Disk Access in System Settings ›
-Privacy & Security.
+and give **"Grover"** (the app itself) Full Disk Access in System Settings › Privacy & Security:
+drag the tile from the setup screen into the list, and click Quit & Reopen if macOS asks.
 
 The dmg comes only with a release signed with Apple's Developer ID and notarized by Apple. Each
 release lists the SHA-256 of its files (`Grover-mac.dmg.sha256`, `Grover-mac.zip.sha256`) and,
@@ -75,8 +75,9 @@ download Grover-mac.zip (latest release, curl) ─► check its SHA-256
 | From Grover Local | The first Apple-signed install over a "Grover Local" one: the signer changes, so macOS forgets the old permissions. The installer resets them, removes "Grover Local", and tells you to give Full Disk Access and Automation again and turn texts back on.        |
 | Uninstall         | `curl -fsSL https://github.com/GigaFlowAI/grover-desktop/releases/latest/download/install.sh \| sh -s -- --uninstall`                                                                                                                                             |
 
-Moving from a "Grover Local" install to an Apple-signed release: use the command, not the dmg; it
-cleans up the old signer's permissions and identity. Texts need an Apple-signed release on recent
+Moving from a "Grover Local" install to an Apple-signed release: use the command, or quit Grover and
+drag the dmg's Grover over it. Either way the old signer's permissions and identity are cleaned up
+once (with the dmg, when Grover first opens). Texts need an Apple-signed release on recent
 macOS: macOS starts a login item only when it is signed by an Apple-issued Developer ID, so on a
 "Grover Local" install the texts part may not start.
 
@@ -94,13 +95,15 @@ The Mac app itself builds only on a Mac with Xcode (Swift, `lipo`, `codesign`):
 
 ```sh
 node apps/desktop/scripts/release-app.cjs     # apps/desktop/dist/release/Grover-mac.zip, universal, ad hoc
-GROVER_INSTALL_BASE=file://$PWD/apps/desktop/dist/release sh install.sh   # install that build
+# Install that build. The installer takes only Grover's own Apple team, and yours isn't signed by it:
+sed 's/^TEAM_PIN=.*/TEAM_PIN=""/' install.sh | GROVER_INSTALL_BASE=file://$PWD/apps/desktop/dist/release sh
 ```
 
 The `release` workflow does the same on a GitHub-hosted Mac for each release tag and publishes the
 zip, its SHA-256 and `install.sh` as a GitHub Release. Once the repository variable `APPLE_TEAM_ID`
 is set, its `sign` job signs the app with that team's Developer ID (hardened runtime, inside out),
-notarizes it with Apple and staples the ticket (`apps/desktop/scripts/sign-release.cjs`), in the
+notarizes it with Apple and staples the ticket; `install.sh` takes only that team's builds
+(`apps/desktop/scripts/sign-release.cjs`), in the
 protected `release` environment (deployable only from release tags, with a required reviewer) that
 holds the certificate and the notary key; an unsigned build
 is then never published.

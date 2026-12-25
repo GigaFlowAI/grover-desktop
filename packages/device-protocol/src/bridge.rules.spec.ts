@@ -7,8 +7,8 @@ import {
   SETUP_PANES,
   SETUP_POLL_MS,
   STEP_WORDS,
+  STILL_WAITING_HINT_MS,
   TEXTS_PERMISSIONS,
-  WRONG_APP_HINT_MS,
   pairLinkHostOk,
   permissionsOf,
   setupHints,
@@ -33,7 +33,7 @@ describe('the setup@1 shapes', () => {
   it('status is paired, an optional device name and optional texts', () => {
     expect(Object.keys(setupStatusSchema.shape).sort()).toEqual(['deviceName', 'paired', 'texts'])
     expect(Object.keys(textsSetupStatusSchema.shape).sort()).toEqual(
-      ['background', 'extraGrant', 'paused', 'permissions', 'state'].sort(),
+      ['background', 'extraGrant', 'paused', 'permissions', 'problem', 'state'].sort(),
     )
     expect(
       setupStatusSchema.safeParse({ paired: true, deviceName: 'Mac', texts: texts() }).success,
@@ -141,32 +141,48 @@ describe('the texts steps come from the catalog', () => {
   })
 })
 
-describe('telling the two Grover rows apart', () => {
-  it('the drag-the-tile hint appears 60 s after Open System Settings, only while access is missing', () => {
-    expect(WRONG_APP_HINT_MS).toBe(60_000)
+describe('the Full Disk Access step, for the main Grover app', () => {
+  it('the still-waiting hint appears 60 s after Open System Settings, only while access is missing', () => {
+    expect(STILL_WAITING_HINT_MS).toBe(60_000)
     expect(setupHints(texts(), null)).toEqual([])
     expect(setupHints(texts(), 59_999)).toEqual([])
-    expect(setupHints(texts(), 60_000)).toEqual([SETUP_HINTS.wrongApp])
+    expect(setupHints(texts(), 60_000)).toEqual([SETUP_HINTS.stillWaiting])
+    expect(SETUP_HINTS.stillWaiting).toBe(
+      'Still waiting? Drag the Grover tile from this window into the list, then turn it on.',
+    )
     const granted = texts({
       permissions: { full_disk_access: 'granted', automation_messages: 'unknown' },
     })
     expect(setupHints(granted, 120_000)).toEqual([])
   })
 
-  it('"Grover was added twice" when the part reports the extra grant; it only warns', () => {
+  it('the app granted too is the grant that works: no words, texts keep working', () => {
     const twice = texts({
       extraGrant: true,
       permissions: { full_disk_access: 'granted', automation_messages: 'granted' },
     })
-    expect(setupHints(twice, null)).toEqual([SETUP_HINTS.addedTwice])
-    expect(textsSteps(twice).next).toBeNull() // texts keep working
+    expect(setupHints(twice, null)).toEqual([])
+    expect(textsSteps(twice).next).toBeNull()
   })
 
-  it('the tile is labelled Grover and the step says to drag it, not Grover from Applications', () => {
+  it('the tile is labelled Grover; the step drags it in, then Quit & Reopen if asked', () => {
     expect(DRAG_TILE_LABEL).toBe('Grover')
-    expect(STEP_WORDS.full_disk_access.todo).toContain(
-      'Drag this icon, not Grover from Applications.',
-    )
+    expect(STEP_WORDS.full_disk_access.todo).toEqual([
+      'Open System Settings',
+      'Drag this tile into Full Disk Access',
+      'Turn it on',
+      'If macOS asks, click Quit & Reopen.',
+    ])
+    // Adding Grover from Applications is now right, so nothing warns against it.
+    expect(JSON.stringify({ STEP_WORDS, SETUP_HINTS })).not.toMatch(/Applications|added twice/)
+  })
+
+  it('the Automation step opens Messages first (macOS asks only while it runs)', () => {
+    expect(STEP_WORDS.automation_messages.todo).toEqual([
+      'Open the Messages app',
+      'Click Ask now',
+      'Click Allow when macOS asks about Messages',
+    ])
   })
 })
 

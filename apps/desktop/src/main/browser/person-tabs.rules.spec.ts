@@ -68,6 +68,17 @@ describe('tabs belong to one chat', () => {
     })
   })
 
+  it('awake counts the pages open in every chat, not the sleeping ones', () => {
+    const { tabs } = setup()
+    expect(tabs.awake()).toBe(0)
+    const a = open(tabs, 'docs.example.com')
+    open(tabs, 'rotas.example.com', { threadId: FRONT })
+    expect(tabs.awake()).toBe(2)
+    tabs.close(a)
+    tabs.restore({ [CREW]: [{ url: 'https://docs.example.com/', title: 'Docs' }] })
+    expect(tabs.awake()).toBe(1)
+  })
+
   it("a change is pushed for its own chat only, with that chat's tabs", () => {
     const { tabs, events } = setup()
     open(tabs, 'docs.example.com')

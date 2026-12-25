@@ -14,6 +14,7 @@ import {
   type ScreenEnded,
   type TabId,
   type TabView,
+  type UpdateState,
 } from '../../contracts/bridge'
 import {
   allowMainFrameOf,
@@ -32,6 +33,7 @@ import type { ClaudeCode } from '../pty/claude-code'
 import type { PtyBridge } from '../pty/pty-bridge'
 import { unsupportedPtyBridge } from '../pty/pty-unsupported'
 import { unsupportedScreenBridge, type ScreenBridge } from '../screen/screen-api'
+import { noUpdateBridge, type UpdateBridge } from '../updates/update-api'
 import type { SetupPort, TextsSetup } from '../setup/setup'
 import { accountReason, createAppAccount, type AppAccount } from './app-account'
 import type { PageAccountHook } from './page-account'
@@ -64,6 +66,8 @@ export interface BridgeEnv {
   readonly claude?: ClaudeCode | null
   /** `screen@1` (macOS); absent, every screen call answers `unsupported`. */
   readonly screen?: ScreenBridge
+  /** `update@1`; absent, there is never an update. */
+  readonly update?: UpdateBridge
   readonly log?: IpcLog
   readonly now?: () => number
 }
@@ -114,6 +118,8 @@ export interface Bridge {
   onPtySignal(fn: (s: PtySignal) => void): () => void
   /** a live screen track ended outside the page (why only). */
   onScreenEnded(fn: (why: ScreenEnded) => void): () => void
+  /** the update's state changed. */
+  onUpdateChange(fn: (state: UpdateState) => void): () => void
   /**
    * The main view's page went; its PTY attachments are dropped, the PTYs run on, and the account
    * is unknown until the next page names it.
@@ -127,6 +133,7 @@ export function createBridge(env: BridgeEnv): Bridge {
   const placer = createPlacer({ ...env.placement, tabs: env.tabs })
   const ptys = env.ptys ?? unsupportedPtyBridge()
   const screen = env.screen ?? unsupportedScreenBridge()
+  const update = env.update ?? noUpdateBridge()
   // One binding: `app.account` sets it; the PTYs and the screen's tracks follow.
   const account = createAppAccount([ptys, screen])
   const allow = allowMainFrameOf(env.origin)
@@ -163,6 +170,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     ...browserHandlers(env.browser ?? null, make),
     ...ptyHandlers(ptys, account, make),
     ...screenHandlers(screen, make),
+    ...updateHandlers(update, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const onInput = (fn: (id: TabId) => void): (() => void) => {
@@ -185,7 +193,11 @@ export function createBridge(env: BridgeEnv): Bridge {
     onPtyExit: (fn) => ptys.onExit(fn),
     onPtySignal: (fn) => ptys.onSignal(fn),
     onScreenEnded: (fn) => screen.onEnded(fn),
-    dropPage: () => account.dropPage(),
+    onUpdateChange: (fn) => update.onChange(fn),
+    dropPage: () => {
+      account.dropPage()
+      update.dropPage()
+    },
     pageAccount: account.pageAccount,
   }
 }
@@ -228,6 +240,20 @@ export function screenHandlers(screen: ScreenBridge, make: Make): Array<[Channel
     make(C.screenArm, ({ id }) => screen.arm(id)),
     make(C.screenOwnWindows, ({ id }) => screen.ownWindows(id)),
     make(C.screenRelease, () => screen.release()),
+  ]
+}
+
+/**
+ * `update@1`, behind the main view's top frame like every bridge call: a canvas, a tab or
+ * any other view is refused by `make` before this runs. The page's whole say is yes or no; the
+ * updates module decides what is installed. Shared with `fakeBridgeHost`.
+ */
+export function updateHandlers(update: UpdateBridge, make: Make): Array<[ChannelName, IpcHandler]> {
+  const C = BRIDGE_CHANNELS
+  return [
+    make(C.updateShow, ({ on }) => update.show(on)),
+    make(C.updateStart, () => update.start()),
+    make(C.updateRestart, (agreed) => update.restart(agreed)),
   ]
 }
 

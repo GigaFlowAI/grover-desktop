@@ -8,7 +8,7 @@ import {
   type Manifest,
   type ManifestSender,
 } from './manifest'
-import { PERMISSIONS } from './os'
+import { deviceNameSchema, PERMISSIONS } from './os'
 import {
   PTY_PLAN_FRAME,
   ptyGrantSchema,
@@ -46,6 +46,9 @@ export const helloFrameSchema = z.strictObject({
   protocol: protocolSchema,
   manifest: manifestSchema,
   tools: toolsSchema,
+  // the computer's own name ("Dana's MacBook Pro"), so a renamed or already paired
+  // computer shows it. Not part of the manifest, which carries no name.
+  name: deviceNameSchema.exactOptional(),
 })
 export type HelloFrame = z.infer<typeof helloFrameSchema>
 
@@ -169,12 +172,11 @@ const receivedHello = z.object({
   protocol: z.string().max(20),
   manifest: z.json(),
   tools: toolsSchema,
+  // A name that doesn't fit is dropped, never a reason to refuse the hello.
+  name: deviceNameSchema.optional().catch(undefined),
 })
 const receivedManifestFrame = z.object({ type: z.literal('manifest'), manifest: z.json() })
-const receivedNudge = z.object({
-  type: z.literal('changed'),
-  count: z.number().int().min(0).max(1_000_000),
-})
+const receivedNudge = z.object(nudgeFrameSchema.shape)
 const receivedHeartbeat = z.object({
   type: z.literal('agent_session.heartbeat'),
   sessionId: z.string().min(1).max(100),
@@ -223,6 +225,7 @@ export type ReceivedDeviceFrame =
       readonly protocol: string
       readonly manifest: Manifest
       readonly tools: JsonValue[]
+      readonly name?: string
     }
   | ManifestFrame
   | NudgeFrame
@@ -287,6 +290,7 @@ function readDeviceFrameOrThrow(input: JsonValue, sender: DeviceSender): DeviceF
           protocol: hello.data.protocol,
           manifest: m.manifest,
           tools: hello.data.tools,
+          ...(hello.data.name === undefined ? {} : { name: hello.data.name }),
         },
         m.ignored,
       )

@@ -59,6 +59,7 @@ describe('bridge.version, capabilities and supports()', () => {
       'browser@1',
       'pty@1',
       'screen@1',
+      'update@1',
     ])
     expect(d.supports('tabs@1')).toBe(true)
     expect(d.supports('tabs@2' as never)).toBe(false)

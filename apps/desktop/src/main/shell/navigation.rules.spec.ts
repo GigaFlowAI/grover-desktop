@@ -1,5 +1,6 @@
 import {
   externalAllowed,
+  locksNavigation,
   navigationVerdict,
   popupVerdict,
   resolveOauthOrigins,
@@ -19,6 +20,11 @@ describe('navigation lock', () => {
     expect(navigationVerdict('https://app.example.test.evil.example/', t)).toBe('external')
     expect(navigationVerdict('http://app.example.test/', t)).toBe('block') // scheme is part of the origin
     expect(navigationVerdict('https://app.example.test@evil.example/', t)).toBe('external')
+  })
+
+  it('the lock is on the view’s own page; a frame’s redirect (a repo’s live preview) stays in its frame', () => {
+    expect(locksNavigation({ isMainFrame: true })).toBe(true)
+    expect(locksNavigation({ isMainFrame: false })).toBe(false)
   })
 
   it('an https or mailto URL outside goes to the system browser, the rest is cancelled', () => {

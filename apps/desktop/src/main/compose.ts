@@ -9,6 +9,7 @@ import { shellModule } from './shell'
 import { capabilitiesModule } from './capabilities'
 import { deviceModule } from './device'
 import { updatesModule } from './updates/updates'
+import type { UpdateBridge } from './updates/update-api'
 import { ptyModule } from './pty/module'
 import type { PtyBridge } from './pty/pty-bridge'
 import type { ClaudeCode } from './pty/claude-code'
@@ -42,6 +43,8 @@ export interface PortMap {
   ptyPlans: PlanChannel
   /** Claude Code on this computer, found in setup and remembered (`setup.claude`). */
   claudeCode: ClaudeCode
+  /** a newer release and how to install it, for `update@1`. */
+  update: UpdateBridge
 }
 
 /** The app menu's slot for provider items (the texts items live in the app's menu). */
@@ -109,13 +112,13 @@ export const MODULES: readonly DesktopModule[] = [
   //
   ptyModule, // pty@1: a PTY per launch grant, one utilityProcess each (provides 'ptys', 'claudeCode')
   //
+  updatesModule, // a newer release, asking before it restarts (provides 'update')
+  //
   shellModule, // the window, the main view, the bridge (provides 'menu', 'mainView')
   //
   capabilitiesModule, // the capability registry (provides 'capabilities')
   //
   deviceModule, // pairing, the outbound socket, the tab tools, capture (provides 'ptyPlans')
-  //
-  updatesModule, // a signed release updates itself (Squirrel.Mac), asking before it restarts
 ]
 
 /** Registers `modules` in order; the result stops them in the opposite order. */

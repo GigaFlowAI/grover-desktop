@@ -86,6 +86,8 @@ export type PersonAnswer<T> = T | PersonFailure
 export interface PersonTabs {
   /** this chat's tabs, live and sleeping, in the order they were opened. */
   list(threadId: string): BrowserTab[]
+  /** Pages open now, in every chat: a sleeping or crashed tab holds nothing typed. */
+  awake(): number
   open(o: BrowserOpen): PersonAnswer<{ id: BrowserTabId }>
   navigate(id: BrowserTabId, url: string): PersonAnswer<null>
   back(id: BrowserTabId): PersonAnswer<null>

@@ -212,9 +212,11 @@ describe('the next steps', () => {
     expect(nextSteps(base)).not.toMatch(/Full Disk Access/)
     const withTexts = nextSteps({ ...base, texts: true })
     expect(withTexts).toMatch(/Full Disk Access/)
-    // Full Disk Access goes to the nested part, "Grover", turned on from the dev menu.
+    // Full Disk Access goes to the app itself (macOS credits the part's access to it).
     expect(withTexts).toMatch(/Developer menu > Turn on Texts/)
-    expect(withTexts).toMatch(/Full Disk Access to "Grover" \(the texts part/)
+    expect(withTexts).toMatch(/Full Disk Access to "Grover \(Dev\)", this app itself/)
+    expect(withTexts).not.toMatch(/texts part|LoginItems/)
+    expect(withTexts).toMatch(/Quit & Reopen/)
     expect(withTexts).toMatch(/Automation/)
   })
 

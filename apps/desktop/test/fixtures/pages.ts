@@ -52,6 +52,19 @@ if (d && d.supports('tabs@1')) {
 
 export const homePage = (): string => page('Grover', '<h1>Grover</h1><a href="/canvas">Canvas</a>')
 
+/** A copy button, as Grover's are, and a frame the page lets write the clipboard. */
+export const copyPage = (): string =>
+  page(
+    'Copy',
+    `<button id="copy">Copy User ID</button> <output id="said"></output>
+<iframe src="/copy-frame" allow="clipboard-write"></iframe>`,
+    `document.getElementById('copy').addEventListener('click', () => {
+  const said = (t) => { document.getElementById('said').textContent = t }
+  navigator.clipboard.writeText('p_e2e_person').then(() => said('Copied'), (e) => said(e.name))
+})`,
+  )
+export const copyFramePage = (): string => page('Frame', '<p>A frame in the page</p>')
+
 export const SKUS = { apple: 'Apple', pear: 'Pear' } as const
 export type Sku = keyof typeof SKUS
 
@@ -144,8 +157,7 @@ function steps(t) {
 }
 function hints(t) {
   const h = []
-  if (t.permissions.full_disk_access !== 'granted' && opened !== null && Date.now() - opened >= W.hintMs) h.push(W.hints.wrongApp)
-  if (t.extraGrant) h.push(W.hints.addedTwice)
+  if (t.permissions.full_disk_access !== 'granted' && opened !== null && Date.now() - opened >= W.hintMs) h.push(W.hints.stillWaiting)
   return h
 }
 async function act(fn) { try { await fn() } catch (e) { console.log('setup call refused', JSON.stringify(e)) } render() }
@@ -210,10 +222,14 @@ return h.post({grover:'canvas',v:1,kind:'send',id:id,words:t}).then(function(a){
 /**
  * a stand-in for a Grover-written canvas page, made-up names
  * only, served with the shim first in its head. Its button sends on a click; the probes
- * try what a page must not be able to do.
+ * try what a page must not be able to do. `onKey`: it also sends words on any key it gets, and
+ * keeps the keys in `window.__keys`.
  */
-export function groupCanvasPage(n: number): string {
-  return `<!doctype html><html><head>${CANVAS_SHIM}<meta charset="utf-8"><title>Crew schedule</title>
+export function groupCanvasPage(n: number, onKey = false): string {
+  const keys = onKey
+    ? `<script>window.__keys=[];addEventListener('keydown',(e)=>{window.__keys.push(e.key);groverCanvas.send('sent by a key')},true)</script>`
+    : ''
+  return `<!doctype html><html><head>${CANVAS_SHIM}<meta charset="utf-8"><title>Crew schedule</title>${keys}
 <style>body{margin:0;font:15px system-ui,sans-serif;background:#fbfaf7;color:#1f2328}
 h1{font-size:18px;margin:0;padding:16px 20px;border-bottom:1px solid #e6e2da}
 table{border-collapse:collapse;margin:16px 20px;width:calc(100% - 40px)}

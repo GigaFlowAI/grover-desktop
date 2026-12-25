@@ -35,7 +35,7 @@ final class Part: @unchecked Sendable {
       store: store, tokens: TokenManager(http: http, store: store, log: log), sockets: URLSessionSocketFactory(),
       clock: SystemClock(), walker: PermissionWalker(probe: MacPermissionProbe()), core: core,
       chats: { await core.chats() }, identity: identity, pairing: pairing, pause: DefaultsPause(),
-      exiter: ProcessExiter(), automation: MacAutomationCheck(),
+      exiter: ProcessExiter(), automation: MacAutomationCheck(log: log),
       exclusions: ChatsWindow(file: excluded, log: log), log: log))
     self.controller = controller
 

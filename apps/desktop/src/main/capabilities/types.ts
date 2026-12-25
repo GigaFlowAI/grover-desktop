@@ -16,6 +16,8 @@ export interface HostDevice {
   onState(fn: (s: ReturnType<HostDevice['state']>) => void): () => void
   /** a one-use code for a child device's PKCE challenge, asked with the host's token. */
   childPair(vendor: string, challenge: string): Promise<ChildPairResult>
+  /** Ends this computer's child device of a vendor at the server; false when it couldn't. */
+  childEnd(vendor: string): Promise<boolean>
 }
 
 /** An item a provider adds to the app's menu (on macOS, under Grover). */
@@ -48,6 +50,10 @@ export interface CapabilityProvider {
   readonly texts?: TextsSetup
   /** Its menu items, when it has any. */
   menu?(): readonly MenuEntry[]
+  /** The app's bundle is about to be replaced by an update: let go of what runs from it. */
+  beforeReplace?(): void
+  /** It wasn't replaced after all: take it up again. */
+  afterKept?(): void
   stop(): Promise<void>
 }
 
@@ -73,5 +79,7 @@ export interface Capabilities {
   /** `setup@1`'s texts calls; null unless a loaded provider brings them (the macOS one). */
   readonly texts: TextsSetup | null
   menu(): readonly MenuEntry[]
+  beforeReplace(): void
+  afterKept(): void
   stop(): Promise<void>
 }

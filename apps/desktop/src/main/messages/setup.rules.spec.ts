@@ -78,9 +78,13 @@ describe('the texts status holds states only', () => {
       automation: 'unknown',
       background: 'needs_approval',
       extraGrant: true,
+      failed: false,
     } as const
     expect(textsStatusOf(base).state).toBe('off')
     expect(textsStatusOf({ ...base, enabled: true }).state).toBe('starting')
+    // A part that never answered is said to have failed, not to be starting forever.
+    expect(textsStatusOf({ ...base, enabled: true, failed: true }).state).toBe('failed')
+    expect(textsStatusOf({ ...base, failed: true }).state).toBe('off')
     const on = textsStatusOf({ ...base, enabled: true, running: true })
     expect(on).toEqual({
       state: 'on',

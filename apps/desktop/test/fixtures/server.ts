@@ -6,7 +6,7 @@ import {
   SETUP_HINTS,
   STEP_WORDS,
   TEXTS_PERMISSIONS,
-  WRONG_APP_HINT_MS,
+  STILL_WAITING_HINT_MS,
 } from '@grover/device-protocol'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -20,6 +20,8 @@ import {
   canvasPage,
   cartPage,
   checkoutPage,
+  copyFramePage,
+  copyPage,
   formPage,
   groupCanvasPage,
   homePage,
@@ -128,7 +130,7 @@ export async function startFixtures(): Promise<Fixtures> {
           hints: SETUP_HINTS,
           done: SETUP_DONE_WORDS,
           tile: DRAG_TILE_LABEL,
-          hintMs: WRONG_APP_HINT_MS,
+          hintMs: STILL_WAITING_HINT_MS,
         }),
       ),
     'POST /desktop/pair-start': (req, res) =>
@@ -140,6 +142,9 @@ export async function startFixtures(): Promise<Fixtures> {
         }).toString()}`,
       }),
     'GET /api/v1/health': (_q, res) => json(res, { ok: true }),
+    // A page with a copy button, and a frame of the same origin that may not copy.
+    'GET /copy': (_q, res) => html(res, copyPage()),
+    'GET /copy-frame': (_q, res) => html(res, copyFramePage()),
     // A chat's canvas app, framed on Grover's own origin as the web frames it.
     'GET /canvas-game': (_q, res) => html(res, canvasGamePanelPage(CANVAS_APP_SANDBOX)),
     'GET /api/v1/canvas-apps/e2e/': (_q, res) => {
@@ -149,6 +154,9 @@ export async function startFixtures(): Promise<Fixtures> {
     // The serve route's headers on a made-up canvas, versions 1 and 2 of one chat.
     'GET /api/v1/canvas/th_e2e/v/1': (_q, res) => canvasHtml(res, groupCanvasPage(1)),
     'GET /api/v1/canvas/th_e2e/v/2': (_q, res) => canvasHtml(res, groupCanvasPage(2)),
+    // Versions 3 and 4 also send on any key they get.
+    'GET /api/v1/canvas/th_e2e/v/3': (_q, res) => canvasHtml(res, groupCanvasPage(3, true)),
+    'GET /api/v1/canvas/th_e2e/v/4': (_q, res) => canvasHtml(res, groupCanvasPage(4, true)),
   })
   const device = await fakeDeviceSocket({ http: groverRoutes })
 

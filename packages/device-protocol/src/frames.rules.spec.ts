@@ -31,9 +31,9 @@ const up = (minor: string): string[] =>
   readdirSync(join(FIXTURES, minor, 'up')).flatMap((v) => list(join(minor, 'up', v)))
 
 describe('hello and updates, one mechanism', () => {
-  it('hello is { type, protocol, manifest, tools }: no platform, helperVersion, osVersion, permissions or paused', () => {
+  it('hello is { type, protocol, manifest, tools, name? }: no platform, helperVersion, osVersion, permissions or paused', () => {
     expect(Object.keys(helloFrameSchema.shape).sort()).toEqual(
-      ['manifest', 'protocol', 'tools', 'type'].sort(),
+      ['manifest', 'name', 'protocol', 'tools', 'type'].sort(),
     )
     const hello = read('1.0/up/grover-desktop/hello-macos.json')
     for (const old of [
@@ -259,5 +259,21 @@ describe('pty.plan, a launch grant redeemed for a plan (1.4)', () => {
       ok: false,
       why: 'unreadable',
     })
+  })
+})
+
+describe('the computer’s own name on hello', () => {
+  const hello = read('1.0/up/grover-desktop/hello-macos.json')
+  const nameOf = (name: unknown) => {
+    const r = readDeviceFrame({ ...hello, name } as never, DESKTOP)
+    return r.ok && r.frame.type === 'hello' ? (r.frame.name ?? null) : 'refused'
+  }
+
+  it('a name is read; one that doesn’t fit is dropped, never the hello', () => {
+    expect(nameOf('Dana’s MacBook Pro')).toBe('Dana’s MacBook Pro')
+    expect(nameOf(undefined)).toBeNull()
+    expect(nameOf('')).toBeNull()
+    expect(nameOf('x'.repeat(81))).toBeNull()
+    expect(nameOf(7)).toBeNull()
   })
 })

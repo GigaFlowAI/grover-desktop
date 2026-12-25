@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 // the words the manifest and the catalog share. The
 // only place a platform name is defined; server and web code decide nothing from one.
 
@@ -21,3 +23,6 @@ export const VENDOR_KEY = /^(?=.{2,24}$)[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
 /** An app or helper version, `x.y.z`. */
 export const SEMVER = /^\d+\.\d+\.\d+$/
+
+/** A device's own name, as pairing and `hello` send it. */
+export const deviceNameSchema = z.string().trim().min(1).max(80)

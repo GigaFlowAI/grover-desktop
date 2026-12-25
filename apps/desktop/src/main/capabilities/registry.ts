@@ -133,6 +133,8 @@ export async function startCapabilities(
     },
     texts,
     menu: (): MenuEntry[] => loaded.flatMap(({ provider }) => [...(provider.menu?.() ?? [])]),
+    beforeReplace: () => loaded.forEach(({ provider }) => provider.beforeReplace?.()),
+    afterKept: () => loaded.forEach(({ provider }) => provider.afterKept?.()),
     async stop() {
       for (const { provider } of [...loaded].reverse()) await provider.stop()
     },

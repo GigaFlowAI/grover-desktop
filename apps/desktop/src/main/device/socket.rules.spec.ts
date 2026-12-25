@@ -30,6 +30,7 @@ describe('dials out only, hello, backoff', () => {
       type: 'hello',
       protocol: PROTOCOL,
       manifest: { platform: 'linux', appVersion: '0.1.0' },
+      name: 'test',
     })
     expect(Object.keys(r.socket.hellos[0]?.manifest.capabilities ?? {})).toEqual(['browser.tabs'])
     expect(r.socket.upgrades[0]?.headers.authorization).toBe('Bearer access-1')

@@ -126,6 +126,8 @@ device ═ wss …/local/canvas-tunnel: binary frames (canvas-tunnel.ts) ══�
 `deviceRefreshAnswerSchema` / `DeviceRefreshAnswer`; one pairing (the app pairs its Messages part
 as a child device with the host's token): `codeChallengeSchema`, `childPairInputSchema` /
 `ChildPairInput`, `childPairAnswerSchema` / `ChildPairAnswer` (`POST /local/devices/child-pair`),
+`childEndInputSchema` / `ChildEndInput`, `childEndAnswerSchema` / `ChildEndAnswer`
+(`POST /local/devices/child-end`: the app ends its part's device when the part can't start),
 `pairPreviewInputSchema` / `PairPreviewInput`, `pairPreviewAnswerSchema` / `PairPreviewAnswer`
 (`POST /local/pair/preview`: the first name and business name of a live code, nothing else).
 
@@ -144,7 +146,7 @@ What the first-run pages and the Grover desktop app share for `window.groverDesk
 | `setupResultSchema`, `SETUP_FAILURES`, `setupPairArgsSchema`, `setupPaneArgsSchema`, `setupDragArgsSchema`, `setupPauseArgsSchema` | The calls' answers and arguments                                                                                    |
 | `pairLinkHostOk(link, host)`                                                                                                       | A `grover://pair` link is taken only for the build's host                                                           |
 | `textsSteps(texts)` → `{ steps, next }`                                                                                            | The texts steps from the catalog's permissions (plus Allow in the Background when asked); `next` is where to resume |
-| `STEP_WORDS`, `SETUP_HINTS`, `SETUP_DONE_WORDS`, `DRAG_TILE_LABEL`, `WRONG_APP_HINT_MS`, `setupHints(texts, ms)`                   | Each step's words, the two Full Disk Access hints and the done screen; "Grover" is the only name                    |
+| `STEP_WORDS`, `SETUP_HINTS`, `SETUP_DONE_WORDS`, `DRAG_TILE_LABEL`, `STILL_WAITING_HINT_MS`, `setupHints(texts, ms)`               | Each step's words, the Full Disk Access still-waiting hint and the done screen; "Grover" is the only name           |
 
 ### Tools (`tools/`)
 

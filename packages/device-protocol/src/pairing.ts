@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PLATFORMS, SEMVER, VENDOR_KEY } from './os'
+import { deviceNameSchema, PLATFORMS, SEMVER, VENDOR_KEY } from './os'
 
 // pairing a person's own device. The person's Connect card
 // shows a code (and a `grover://pair` link); the device redeems it once with its PKCE verifier at
@@ -29,7 +29,7 @@ export const codeVerifierSchema = z
 
 /** What a device says of itself when it pairs (shown to the person; decides nothing). */
 export const deviceInfoSchema = z.strictObject({
-  name: z.string().trim().min(1).max(80),
+  name: deviceNameSchema,
   platform: z.enum(PLATFORMS),
   osVersion: z.string().trim().min(1).max(40),
   helperVersion: z.string().regex(SEMVER),
@@ -85,6 +85,19 @@ export const childPairAnswerSchema = z.strictObject({
   expiresAt: z.string(),
 })
 export type ChildPairAnswer = z.infer<typeof childPairAnswerSchema>
+
+/**
+ * `POST /local/devices/child-end`'s body (the host's access token is the proof): the app ends its
+ * own part's device when the part can't be asked to forget.
+ */
+export const childEndInputSchema = z.strictObject({
+  vendor: z.string().regex(VENDOR_KEY),
+})
+export type ChildEndInput = z.infer<typeof childEndInputSchema>
+
+/** `POST /local/devices/child-end`'s answer: this computer holds no live part device now. */
+export const childEndAnswerSchema = z.strictObject({ ok: z.literal(true) })
+export type ChildEndAnswer = z.infer<typeof childEndAnswerSchema>
 
 /** `POST /local/pair/preview`'s body. */
 export const pairPreviewInputSchema = z.strictObject({ code: pairCodeSchema })

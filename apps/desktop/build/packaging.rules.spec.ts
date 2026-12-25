@@ -4,6 +4,7 @@ import { DEFAULT_ENTRIES, EXTERNAL } from '../scripts/bundle.cjs'
 import { nodePtyFiles } from '../scripts/dev-app.cjs'
 import { parseArgs, rebuildArgs } from '../scripts/pty-rebuild.cjs'
 import { APPLE_EVENTS_USAGE } from './flavour.cjs'
+import { MAIN_VIEW_PERMISSIONS } from '../src/main/shell/permissions.rules'
 
 // the
 // package's shape, read from the electron-builder config, both Info.plists and the entitlements.
@@ -165,7 +166,19 @@ describe('usage strings and entitlements on the part and the main app', () => {
       'com.apple.security.automation.apple-events',
       'com.apple.security.cs.allow-jit',
       'com.apple.security.cs.allow-unsigned-executable-memory',
+      'com.apple.security.device.audio-input',
+      'com.apple.security.device.camera',
     ])
+  })
+
+  it('what the main view may use on the Mac (calls: the microphone, the camera), the hardened app may too', () => {
+    // Chromium's `media` is both; without the entitlement macOS refuses a hardened app unasked.
+    expect(MAIN_VIEW_PERMISSIONS).toContain('media')
+    const app = plist(read('entitlements.mac.plist'))
+    expect(app['com.apple.security.device.audio-input']).toBe(true)
+    expect(app['com.apple.security.device.camera']).toBe(true)
+    // A tab's own renderer never gets them: macOS asks for, and credits, the app.
+    expect(read('entitlements.helpers.plist')).not.toMatch(/security\.device\./)
   })
 
   it("Electron's helpers (renderers) get JIT only, never Apple Events or Contacts", () => {

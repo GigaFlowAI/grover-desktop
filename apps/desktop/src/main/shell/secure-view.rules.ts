@@ -11,6 +11,11 @@ export interface ViewOptions {
   /** Absolute path of a preload; the OAuth child and the tab views have none. */
   readonly preload?: string
   readonly additionalArguments?: readonly string[]
+  /**
+   * false for a view whose page must not take the keyboard when it loads or reloads itself
+   * (the group canvas). Electron's default gives it, whatever the person is typing in.
+   */
+  readonly focusOnNavigation?: false
 }
 
 export function baselinePrefs(o: ViewOptions): WebPreferences {
@@ -26,5 +31,6 @@ export function baselinePrefs(o: ViewOptions): WebPreferences {
     partition: o.partition,
     ...(o.preload ? { preload: o.preload } : {}),
     ...(o.additionalArguments ? { additionalArguments: [...o.additionalArguments] } : {}),
+    ...(o.focusOnNavigation === false ? { focusOnNavigation: false } : {}),
   }
 }

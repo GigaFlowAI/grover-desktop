@@ -2,6 +2,7 @@ import type {
   BackgroundState,
   PermissionState,
   SetupResult,
+  TextsProblem,
   TextsSetupStatus,
 } from '@grover/device-protocol'
 
@@ -24,6 +25,10 @@ export interface PartStatus {
   readonly background: BackgroundState
   /** it sees that the app (not it) was granted Full Disk Access too. */
   readonly extraGrant: boolean
+  /** It should be running and didn't answer, however often it was registered again. */
+  readonly failed: boolean
+  /** Why texts that are on aren't running, when the provider can tell. */
+  readonly problem?: TextsProblem
 }
 
 /** The Messages part's control port: texts, through the macOS provider. */
@@ -50,6 +55,7 @@ export const noMessagesPart: MessagesControl = {
       automation: 'unknown',
       background: 'unknown',
       extraGrant: false,
+      failed: false,
     }),
   enable: () => Promise.resolve('unavailable'),
   disable: () => Promise.resolve(),
@@ -59,11 +65,12 @@ export const noMessagesPart: MessagesControl = {
 /** The texts half of setup status, from the part's own report (the known fields only). */
 export function textsStatusOf(p: PartStatus): TextsSetupStatus {
   return {
-    state: !p.enabled ? 'off' : p.running ? 'on' : 'starting',
+    state: !p.enabled ? 'off' : p.running ? 'on' : p.failed ? 'failed' : 'starting',
     paused: p.paused,
     permissions: { full_disk_access: p.fullDiskAccess, automation_messages: p.automation },
     background: p.background,
     extraGrant: p.extraGrant,
+    ...(p.enabled && !p.running && p.problem ? { problem: p.problem } : {}),
   }
 }
 

@@ -1,10 +1,12 @@
 import { MESSAGES_PART_ID } from '@grover/device-protocol'
+import { removeLaunchdJob } from '../launchd-job'
 
 // the Messages part is started by launchd, never by
 // this process. The app registers it as a login item service (`SMAppService`, macOS 13+), which
 // starts it under launchd as its own responsible process; it never starts it as its own child
 // (`boundary.rules.spec.ts` bans process starts under `capabilities/macos/`). To
-// restart it (a new version after an update) it unregisters and registers it again.
+// restart it (a new version after an update) it unregisters and registers it again; one that stays
+// silent also has its launchd job removed in between (`../launchd-job.ts`).
 
 /** The one Electron call this needs (`app.setLoginItemSettings`). */
 export interface LoginItemApi {
@@ -30,15 +32,22 @@ export interface LoginItems {
   registerPart(): void
   /** Unregisters it: launchd stops it and no longer starts it. */
   unregisterPart(): void
+  /** Removes launchd's job for it, which outlives a replaced bundle and fails to spawn. */
+  clearPart(): Promise<void>
   /** the app itself opens at login once the person connects this Mac. */
   openAppAtLogin(): void
 }
 
-export function loginItems(api: LoginItemApi, partId: string = MESSAGES_PART_ID): LoginItems {
+export function loginItems(
+  api: LoginItemApi,
+  partId: string = MESSAGES_PART_ID,
+  removeJob: (label: string) => Promise<void> = removeLaunchdJob,
+): LoginItems {
   const service = partService(partId)
   return {
     registerPart: () => api.setLoginItemSettings({ openAtLogin: true, ...service }),
     unregisterPart: () => api.setLoginItemSettings({ openAtLogin: false, ...service }),
+    clearPart: () => removeJob(partId),
     openAppAtLogin: () => api.setLoginItemSettings({ openAtLogin: true }),
   }
 }

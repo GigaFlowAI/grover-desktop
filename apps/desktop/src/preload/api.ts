@@ -16,6 +16,7 @@ import {
   type ScreenApi,
   type SetupApi,
   type SetupArea,
+  type UpdateApi,
 } from '../contracts/bridge'
 import { callChannel, isIpcError, parseEvent, type ChannelName } from '../contracts/ipc'
 
@@ -71,6 +72,22 @@ export function buildApi(io: PreloadIo, facts: ShellFacts): GroverDesktop {
     pty: ptyApi(call, io.subscribe),
     app: appApi(call),
     screen: screenApi(call, io.subscribe),
+    update: updateApi(call, io.subscribe),
+  }
+}
+
+/** `update@1`; no call carries more than a yes or no. `onChange` hears a whole state. */
+export function updateApi(call: Call, subscribe: PreloadIo['subscribe']): UpdateApi {
+  const C = BRIDGE_CHANNELS
+  return {
+    show: (on) => call(C.updateShow, { on }),
+    start: () => call(C.updateStart, undefined),
+    restart: ({ stopSessions, closeTabs }) => call(C.updateRestart, { stopSessions, closeTabs }),
+    onChange: (fn) =>
+      subscribe(BRIDGE_EVENTS.updateChanged.channel, (raw) => {
+        const state = parseEvent(BRIDGE_EVENTS.updateChanged.payload, raw)
+        if (state) fn(state)
+      }),
   }
 }
 

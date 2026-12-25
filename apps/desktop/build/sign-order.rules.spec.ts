@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -11,17 +12,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FLAVOURS } from './flavour.cjs'
 import {
+  APP_INSTALLER,
   ENTITLEMENTS,
   PART_DIR,
+  checkVerdict,
   codeIn,
   codesignArgs,
   developerIdHash,
   developerIdRequirement,
   entitlementsFor,
   gatekeeperNotarized,
+  gatekeeperOff,
   notaryArgs,
   notaryOutcome,
   parseArgs,
+  pinInstaller,
   signPlan,
   signingConfig,
   teamIn,
@@ -267,6 +272,104 @@ describe('the identity, the team and the checks', () => {
     const at = (s: string) => SCRIPT.indexOf(s)
     expect(at("'stapler', 'staple'")).toBeGreaterThan(at('notaryArgs(upload'))
     expect(at("'spctl', ['-a', '-vv'")).toBeGreaterThan(at("'stapler', 'staple'"))
+  })
+})
+
+describe('Gatekeeper’s verdict on the runner', () => {
+  const NOTARIZED = '/w/Grover.app: accepted\nsource=Notarized Developer ID\n'
+
+  it('notarized passes; accepted for another reason, or rejected, fails', () => {
+    expect(() => checkVerdict(NOTARIZED, 'app')).not.toThrow()
+    for (const bad of [
+      '/w/Grover.app: accepted\nsource=Developer ID\n',
+      '/w/Grover.app: rejected\nsource=Unnotarized Developer ID\n',
+      '',
+    ])
+      expect(() => checkVerdict(bad, 'app')).toThrow(/does not see a notarized/)
+  })
+
+  it('Gatekeeper switched off proves nothing either way: said, and the stapled ticket stands', () => {
+    const off = '/w/Grover.app: accepted\noverride=security disabled\n'
+    expect(gatekeeperOff(off)).toBe(true)
+    expect(gatekeeperOff(NOTARIZED)).toBe(false)
+    const said: string[] = []
+    checkVerdict(off, 'app', (l) => said.push(l))
+    expect(said.join()).toContain('Gatekeeper is off')
+    // The ticket is checked before the verdict is asked, for the app and for the disk image.
+    const at = (s: string) => SCRIPT.indexOf(s)
+    expect(at("'validate', app]")).toBeLessThan(at("'exec', app]), 'app')"))
+    expect(at("'validate', dmg]")).toBeLessThan(at("gatekeeperDmgArgs(dmg)), 'disk image')"))
+  })
+})
+
+describe('the installer is pinned to the team that signs, by the sign job', () => {
+  const SHIPPED = readFileSync(join(__dirname, '..', 'scripts', 'install.sh'), 'utf8')
+  const OURS = 'RTDHKQA2SS'
+  const INSTALL = SHIPPED.replace(`TEAM_PIN="${OURS}"`, 'TEAM_PIN=""')
+
+  it('the source names Grover’s own team, so a release under any other stops at signing', () => {
+    expect(SHIPPED).toMatch(new RegExp(`^TEAM_PIN="${OURS}"$`, 'm'))
+    expect(pinInstaller(SHIPPED, OURS)).toBe(SHIPPED)
+    expect(() => pinInstaller(SHIPPED, TEAM)).toThrow(/another team/)
+  })
+
+  it('the workflow stops before it builds when the installer would refuse what it publishes', () => {
+    const build = job('build')
+    const step =
+      /- name: The installer takes what this release will be[\s\S]*?run: \|\n([\s\S]*?)\n {6}- /.exec(
+        build,
+      )
+    expect(build.indexOf('The installer takes what')).toBeLessThan(build.indexOf('release-app.cjs'))
+    const dir = mkdtempSync(join(tmpdir(), 'grover-pin-'))
+    const run = (installer: string, team: string) => {
+      writeFileSync(join(dir, 'install.sh'), installer)
+      return spawnSync('bash', ['-ec', step?.[1] ?? 'exit 99'], {
+        cwd: dir,
+        env: { PATH: process.env['PATH'], TEAM: team },
+        encoding: 'utf8',
+      })
+    }
+    try {
+      expect(run(SHIPPED, OURS).status).toBe(0)
+      expect(run(INSTALL, '').status).toBe(0)
+      expect(run(SHIPPED, '').status).toBe(1)
+      expect(run(SHIPPED, '').stderr).toContain('APPLE_TEAM_ID is not set')
+      expect(run(SHIPPED, TEAM).status).toBe(1)
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('the real install.sh, pinned, takes only that team and no unsigned build', () => {
+    const pinned = pinInstaller(INSTALL, TEAM)
+    expect(pinned.replace(`TEAM_PIN="${TEAM}"`, 'TEAM_PIN=""')).toBe(INSTALL)
+    const problem = (kind: string) =>
+      spawnSync('sh', ['-c', `${pinned}\npin_problem "${kind}"`], {
+        env: { PATH: process.env['PATH'], HOME: '/h', GROVER_INSTALL_LIB: '1' },
+        encoding: 'utf8',
+      }).stdout
+    expect(problem(`signed:${TEAM}`)).toBe('')
+    expect(problem('signed:ZZZZZ99999')).toContain('nothing was installed')
+    expect(problem('local')).toContain("isn't signed by Apple")
+  })
+
+  it('pinned again it is the same; another team, a missing line or two of them stop the release', () => {
+    const pinned = pinInstaller(INSTALL, TEAM)
+    expect(pinInstaller(pinned, TEAM)).toBe(pinned)
+    expect(() => pinInstaller(pinned, 'ZZZZZ99999')).toThrow(/another team/)
+    expect(() => pinInstaller('echo', TEAM)).toThrow(/0 TEAM_PIN/)
+    expect(() => pinInstaller(`${INSTALL}\nTEAM_PIN=""\n`, TEAM)).toThrow(/2 TEAM_PIN/)
+    expect(() => pinInstaller(INSTALL, 'short')).toThrow(/Team ID/)
+  })
+
+  it('the copy in the app is pinned before anything is signed, where the build puts it; the published one is checked', () => {
+    const at = (s: string) => SCRIPT.indexOf(s)
+    expect(at('pinInstaller(fs.readFileSync(inner')).toBeGreaterThan(-1)
+    expect(at('pinInstaller(fs.readFileSync(inner')).toBeLessThan(at('signPlan(codeIn(app))'))
+    expect(APP_INSTALLER).toBe('Contents/Resources/update/install.sh')
+    expect(job('sign')).not.toContain('cp install.sh')
+    expect(job('sign')).toContain('grep -qx "TEAM_PIN=\\"$GROVER_TEAM_ID\\"" signed/install.sh')
+    expect(job('publish')).toContain('grep -qx "TEAM_PIN=\\"$TEAM\\"" release/install.sh')
   })
 })
 

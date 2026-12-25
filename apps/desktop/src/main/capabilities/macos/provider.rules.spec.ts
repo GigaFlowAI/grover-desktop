@@ -7,8 +7,9 @@ import {
   readManifest,
   type MessagesStatus,
 } from '@grover/device-protocol'
+import { textsStatusOf } from '../../messages/setup'
 import type { HostDevice, ProviderContext } from '../types'
-import { partPathFrom } from './listener'
+import { appPathFrom } from './listener'
 import { textsEntries } from './manifest'
 import { PANE_URLS } from './panes'
 import { messagesControlOf, providerFrom, textsSetupOf } from './provider'
@@ -62,9 +63,9 @@ const ctxOf = (
   drag,
   openSystemSettings,
 })
-const PART_PATH = partPathFrom('/Applications/Grover.app/Contents/Resources')
+const APP_PATH = appPathFrom('/Applications/Grover.app/Contents/Resources')
 const PART = {
-  partPath: PART_PATH,
+  appPath: APP_PATH,
   partExists: () => true,
 }
 
@@ -80,8 +81,11 @@ function fakeTexts(over: Partial<Texts> = {}): Texts & { fire(): void } {
     refresh: () => Promise.resolve(status()),
     isOn: () => true,
     status: () => status(),
+    untrusted: () => false,
     onChange: (fn) => (fns.add(fn), () => void fns.delete(fn)),
     stop: () => undefined,
+    suspend: () => undefined,
+    hasFailed: () => false,
     fire: () => fns.forEach((f) => f()),
     ...over,
   }
@@ -166,6 +170,7 @@ describe('the host lists texts via the Messages part, from its status', () => {
       state: () => state,
       onState: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
       childPair: () => Promise.resolve({ ok: false, why: 'unpaired' }),
+      childEnd: () => Promise.resolve(false),
     }
     let opened = 0
     const provider = providerFrom(
@@ -231,21 +236,21 @@ describe('setup@1 texts calls on macOS', () => {
     expect(opened).toEqual(SETUP_PANES.map((p) => PANE_URLS[p]))
   })
 
-  it('the drag tile is Contents/Library/LoginItems/Grover.app inside the running app', () => {
-    expect(PART_PATH).toBe('/Applications/Grover.app/Contents/Library/LoginItems/Grover.app')
+  it('the drag tile is the running Grover.app itself, never the part inside it', () => {
+    expect(APP_PATH).toBe('/Applications/Grover.app')
   })
 
-  it('startDrag drags that bundle; no part answers unavailable; a failed drag answers failed', async () => {
+  it('startDrag drags the main app; no part answers unavailable; a failed drag answers failed', async () => {
     const dragged: string[] = []
     const ctx = ctxOf(
       () => null,
       (f) => (dragged.push(f), Promise.resolve(true)),
     )
     expect(await textsSetupOf(ctx, fakeTexts(), PART).startDrag('messages')).toEqual({ ok: true })
-    expect(dragged).toEqual([PART_PATH])
+    expect(dragged).toEqual([APP_PATH])
     const none = textsSetupOf(ctx, fakeTexts(), { ...PART, partExists: () => false })
     expect(await none.startDrag('messages')).toEqual({ ok: false, why: 'unavailable' })
-    expect(dragged).toEqual([PART_PATH])
+    expect(dragged).toEqual([APP_PATH])
     const stuck = textsSetupOf(
       ctxOf(
         () => null,
@@ -271,10 +276,24 @@ describe('setup@1 texts calls on macOS', () => {
       automation: 'unknown',
       background: 'unknown',
       extraGrant: false,
+      failed: false,
     })
     expect(refreshed).toBe(1)
     const off = messagesControlOf(fakeTexts({ isOn: () => false, status: () => null }), () => true)
     expect(await off.status()).toMatchObject({ enabled: false, running: false })
+  })
+
+  it('texts on but not running say why: no answer, or a listener it won’t trust', async () => {
+    const problem = async (over: Partial<Texts>) =>
+      (await messagesControlOf(fakeTexts(over), () => true).status()).problem
+    const silent = { refresh: () => Promise.resolve(null), status: () => null }
+    expect(await problem(silent)).toBe('helper_not_answering')
+    expect(await problem({ ...silent, untrusted: () => true })).toBe('helper_untrusted')
+    // an unpaired part is off, so there is nothing stuck to explain.
+    const unpaired = { refresh: () => Promise.resolve(status({ state: 'unpaired' })) }
+    expect(await problem(unpaired)).toBeUndefined()
+    expect(await problem({})).toBeUndefined()
+    expect(await problem({ ...silent, isOn: () => false })).toBeUndefined()
   })
 
   it('enable answers in setup words; a build without the part never registers it', async () => {
@@ -307,13 +326,14 @@ describe('setup@1 texts calls on macOS', () => {
     await expect(stuck.disable()).rejects.toThrow(/part_not_running/)
   })
 
-  it('a part that answers unpaired or ended is not running texts', async () => {
+  it('a part that answers unpaired or ended runs no texts: setup says off, so they can be turned on again', async () => {
     for (const state of ['unpaired', 'ended'] as const) {
       const c = messagesControlOf(
         fakeTexts({ refresh: () => Promise.resolve(status({ state })) }),
         () => true,
       )
-      expect(await c.status()).toMatchObject({ enabled: true, running: false })
+      expect(await c.status()).toMatchObject({ enabled: false, running: false })
+      expect(textsStatusOf(await c.status()).state).toBe('off')
     }
   })
 

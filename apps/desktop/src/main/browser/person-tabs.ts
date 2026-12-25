@@ -224,6 +224,7 @@ export function createPersonTabs(d: PersonTabsDeps): PersonTabsCore {
 
   return {
     list,
+    awake: () => live().length,
     open(o) {
       const r = openEntry(o.threadId, o.url, o.private === true)
       if (r.code !== undefined) {

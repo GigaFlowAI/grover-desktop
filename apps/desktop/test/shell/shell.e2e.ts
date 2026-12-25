@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { expect, test } from '@playwright/test'
-import { BRIDGE_VERSION } from '../../src/contracts/bridge'
+import { BRIDGE_VERSION, CAPABILITIES } from '../../src/contracts/bridge'
 import {
   bundleShell,
   freePort,
@@ -82,7 +82,7 @@ test('window.groverDesktop on the Grover origin', async () => {
   )
   expect(JSON.parse(api)).toEqual({
     v: BRIDGE_VERSION,
-    caps: ['app@1', 'tabs@1', 'device@1', 'setup@1', 'profile@1', 'canvas@1', 'browser@1', 'pty@1'],
+    caps: [...CAPABILITIES],
     tabs: true,
     nope: false,
     status: { paired: true, connected: true, deviceId: 'dev_e2e' },

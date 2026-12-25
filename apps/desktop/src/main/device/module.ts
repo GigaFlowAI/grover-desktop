@@ -7,6 +7,7 @@ import { createCanvasInputs } from '../canvas-apps/canvas-inputs'
 import { sipsToJpeg } from '../canvas-apps/to-jpeg'
 import { createFolderReader } from '../folder/folder-reader'
 import { currentPlatform } from '../../platform'
+import { computerName } from './computer-name'
 import { createDevice, type Device } from './device'
 import { safeStorageSecret } from './safe-store'
 import { electronCookies } from './view/electron-cookies'
@@ -41,7 +42,7 @@ export function createDeviceModule(
       // eslint-disable-next-line @typescript-eslint/no-require-imports -- see the note above
       const { app, safeStorage, powerMonitor } = require('electron') as typeof import('electron')
       const platform = currentPlatform()
-      const deviceName = `Grover desktop (${platform})`.slice(0, 80)
+      const deviceName = await computerName(platform)
       const capabilities = deps.ports.need('capabilities')
       const dir = app.getPath('userData')
       await mkdir(dir, { recursive: true })

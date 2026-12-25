@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 380, "skipBlankLines": true, "skipComments": true }] -- 2026-12-18: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0), screen@1 (2.2.0) */
+/* eslint max-lines: ["error", { "max": 390, "skipBlankLines": true, "skipComments": true }] -- 2026-12-18: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0), screen@1 (2.2.0), update@1 (2.4.0) */
 import { z } from 'zod'
 import {
   setupDragArgsSchema,
@@ -58,11 +58,19 @@ import {
   screenStatusSchema,
   type ScreenApi,
 } from './screen'
+import {
+  updateRestartArgsSchema,
+  updateRestartedSchema,
+  updateShowArgsSchema,
+  updateStateSchema,
+  type UpdateApi,
+} from './update'
 
 export * from './browser'
 export * from './claude-code'
 export * from './pty'
 export * from './screen'
+export * from './update'
 
 // the seam between the web app
 // and the desktop. The web app owns every pixel of UI; the bridge only lets it put a native tab
@@ -94,7 +102,9 @@ export * from './screen'
 // with Grover's windows hidden from it; setup@1's pane list gains `screen_recording`. Additive: a
 // page tests `supports('screen@1')`, so a 2.1 shell shows no share button.
 // 2.3.0: `pty.chat`, chat lines appended to a PTY's `chat.md`.
-export const BRIDGE_VERSION = '2.3.0' // semver; minor = additive, major = breaking
+// 2.4.0: `update@1`, a newer Mac release and the two calls that install
+// it. Additive: a page tests `supports('update@1')`, so a 2.3 shell shows no button.
+export const BRIDGE_VERSION = '2.4.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([
@@ -107,6 +117,7 @@ export const capabilitySchema = z.enum([
   'browser@1',
   'pty@1',
   'screen@1',
+  'update@1',
 ])
 export type Capability = z.infer<typeof capabilitySchema>
 export const CAPABILITIES: readonly Capability[] = capabilitySchema.options
@@ -191,6 +202,7 @@ export interface GroverDesktop {
   readonly pty: PtyApi
   readonly app: AppApi
   readonly screen: ScreenApi
+  readonly update: UpdateApi
 }
 
 /** what the canvas tab is asked to open: the open chat and the keyed URL the API minted. */
@@ -406,6 +418,15 @@ export const BRIDGE_CHANNELS = {
   }),
   // the page stopped its track; joins screen@1 itself (2.2.0 never shipped).
   screenRelease: def('screen', 'release', 'screen@1', { args: none, answer: ok }),
+  updateShow: def('update', 'show', 'update@1', {
+    args: updateShowArgsSchema,
+    answer: updateStateSchema,
+  }),
+  updateStart: def('update', 'start', 'update@1', { args: none, answer: updateStateSchema }),
+  updateRestart: def('update', 'restart', 'update@1', {
+    args: updateRestartArgsSchema,
+    answer: updateRestartedSchema,
+  }),
 } as const
 
 /** The `setup@1` channels a capability provider brings; without one they answer `unsupported`. */
@@ -436,6 +457,8 @@ export const BRIDGE_EVENTS = {
   ptySignal: { channel: channelName('pty', 'signal', 1), payload: ptySignalSchema },
   /** screen@1: a live track ended outside the page (why only), to the main view only. */
   screenEnded: { channel: channelName('screen', 'ended', 1), payload: screenEndedSchema },
+  /** update@1: the update's state changed, to the main view only. */
+  updateChanged: { channel: channelName('update', 'changed', 1), payload: updateStateSchema },
 } as const
 
 /** a rect with no area, or wholly outside the viewport, hides instead of showing. */

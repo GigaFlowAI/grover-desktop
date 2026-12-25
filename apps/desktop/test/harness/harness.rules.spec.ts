@@ -59,15 +59,15 @@ describe('compose.ts is the one list of modules', () => {
   // capability registry after the shell's menu and before the device that sends its manifest; the
   // browser module, a person's own tabs, before the shell that binds it; the PTY module before the
   // shell whose bridge uses it, and before the device that answers its plans; updates
-  // last, after the window it asks over.
+  // before the shell too, whose bridge offers the update to the page.
   const KNOWN_MODULES = [
     'tabs',
     'browser',
     'pty',
+    'updates',
     'shell',
     'capabilities',
     'device',
-    'updates',
   ] as const
 
   it('the list holds only known modules, each once, in the allowed order', () => {

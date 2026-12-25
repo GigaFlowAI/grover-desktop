@@ -241,10 +241,15 @@ describe('the local identity, the pin and the signature', () => {
 describe('install and update in place', () => {
   it('a running Grover is never replaced, nor another app of the same name', () => {
     const at = (s: string) => code.indexOf(s)
-    expect(at('Grover is running. Quit it')).toBeLessThan(at('mv "$stage" "$dest"'))
-    expect(at('is another app, not Grover; nothing was changed')).toBeLessThan(
-      at('rm -rf "${dest:?}"'),
-    )
+    // install_app checks the folder, then whether Grover runs, and only then swaps the app in.
+    const install = code.slice(at('install_app() {'), at('migration_steps() {'))
+    const swap = install.indexOf('swap_in "$dest" "$stage" "$old"')
+    expect(install.indexOf('check_dest')).toBeGreaterThan(-1)
+    expect(install.indexOf('check_dest')).toBeLessThan(swap)
+    expect(install.indexOf('Grover is running. Quit it')).toBeGreaterThan(-1)
+    expect(install.indexOf('Grover is running. Quit it')).toBeLessThan(swap)
+    const check = code.slice(at('check_dest() {'), at('swap_in() {'))
+    expect(check).toContain('is another app, not Grover; nothing was changed')
   })
 
   it('"is Grover running" reads the process list first, never ps piped into grep (grep would match itself)', () => {
@@ -268,7 +273,7 @@ describe('install and update in place', () => {
     for (const rm of rms) expect(rm).toMatch(/rm -rf "\$\{[A-Za-z_]+:\?\}/)
   })
 
-  it('the next steps: open, sign in, connect this Mac, turn on texts, Full Disk Access to "Grover"', () => {
+  it('the next steps: open, sign in, connect this Mac, turn on texts, Full Disk Access to the app itself', () => {
     const steps = sh('next_steps /Applications/Grover.app ""').out
     for (const s of [
       'open "/Applications/Grover.app"',
@@ -276,11 +281,14 @@ describe('install and update in place', () => {
       'Connect this Mac',
       'Turn on texts',
       'Full Disk Access',
-      '/Applications/Grover.app/Contents/Library/LoginItems/Grover.app',
+      'turn on "Grover" (this app)',
+      'If macOS asks, click Quit & Reopen.',
       'run the same command again',
       '--uninstall',
     ])
       expect(steps).toContain(s)
+    // The main app holds the grant (macOS credits the part's access to it), never the nested part.
+    expect(steps).not.toContain('LoginItems')
     expect(sh('next_steps /x/Grover.app 1').out).toContain('updated and ready')
   })
 })
@@ -344,9 +352,11 @@ describe('an Apple-signed release is checked, never signed on the Mac', () => {
 
   it('signed when the app has a team and its part is pinned to it; no identity, no signing', () => {
     const at = (s: string) => code.indexOf(s)
-    const install = code.slice(at('install_app() {'), at('migration_steps() {'))
+    const install = code.slice(at('prepare_app() {'), at('check_dest() {'))
     // The signed branch verifies; only the other branch makes the identity and signs.
-    expect(install).toMatch(/signed:\*\) verify_signed "\$app" "\$\{kind#signed:\}" ;;/)
+    expect(install).toMatch(
+      /signed:\*\)\n\s*step contents\n\s*verify_signed "\$app" "\$\{kind#signed:\}"\n\s*;;/,
+    )
     expect(install.indexOf('verify_signed')).toBeLessThan(install.indexOf('ensure_identity'))
     const signer = code.slice(at('signer_of() {'), at('installed_kind'))
     expect(signer).toContain('plutil -extract GroverTeamID raw')
@@ -362,7 +372,9 @@ describe('an Apple-signed release is checked, never signed on the Mac', () => {
     expect(problem('local', 'local')).toBe('')
     expect(problem('none', 'local')).toBe('')
     const at = (s: string) => code.indexOf(s)
-    expect(at('[ -z "$problem" ] || fail "$problem"')).toBeLessThan(at('mv "$stage" "$dest"'))
+    // Both refusals (the pin's, then this one) come before install_app swaps anything.
+    const check = code.slice(at('check_dest() {'), at('swap_in() {'))
+    expect(check).toMatch(/change_problem "\$was" "\$kind"\)"\n\s*\[ -z "\$problem" \] \|\| fail/)
   })
 })
 
@@ -381,8 +393,10 @@ describe('from a "Grover Local" install to the Apple-signed one', () => {
   it('once the new app is in, the old part stops and its grants, pairing and identity go', () => {
     const at = (s: string) => code.indexOf(s)
     // Only once the new app is in place, so a failed copy leaves the old install running.
-    expect(at('    stop_old_part\n')).toBeGreaterThan(at('mv "$stage" "$dest"'))
-    expect(at('    migrate_from_local\n')).toBeGreaterThan(at('mv "$stage" "$dest"'))
+    const swap = at('swap_in "$dest" "$stage" "$old" ||')
+    expect(swap).toBeGreaterThan(-1)
+    expect(at('    stop_old_part\n')).toBeGreaterThan(swap)
+    expect(at('    migrate_from_local\n')).toBeGreaterThan(swap)
     const body = code.slice(at('migrate_from_local() {'), at('app_running() {'))
     expect(body).toContain('tccutil reset All "$id"')
     expect(body).toContain('security delete-generic-password -s "$PART_ID"')
@@ -401,6 +415,7 @@ describe('from a "Grover Local" install to the Apple-signed one', () => {
       `team ${TEAM}`,
       'instead of "Grover Local"',
       'Full Disk Access and Automation',
+      'the microphone, the camera and screen',
       'turn them on again',
       'Grover Safe Storage',
       'Login Items',

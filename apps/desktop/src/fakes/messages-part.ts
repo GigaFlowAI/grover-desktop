@@ -24,6 +24,7 @@ export function fakeMessagesPart(
     automation: 'unknown',
     background: 'allowed',
     extraGrant: false,
+    failed: false,
   }
   const calls: string[] = []
   return {
