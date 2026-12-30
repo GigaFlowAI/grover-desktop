@@ -35,8 +35,9 @@ export const ipcErrorSchema = z.strictObject({
 export type IpcError = z.infer<typeof ipcErrorSchema>
 export type IpcAnswer<R> = R | IpcError
 
+/** Bytes are never one: the check would read each of them as a field (2 s for a 4 MB piece). */
 export function isIpcError(v: unknown): v is IpcError {
-  return ipcErrorSchema.safeParse(v).success
+  return !(v instanceof Uint8Array) && ipcErrorSchema.safeParse(v).success
 }
 
 /** the arguments (one value) and the answer of a channel, each parsed on both sides. */
@@ -147,8 +148,7 @@ export async function callChannel<A, R>(
   } catch {
     return { code: 'invalid' }
   }
-  const err = ipcErrorSchema.safeParse(raw)
-  if (err.success) return err.data
+  if (isIpcError(raw)) return raw
   const answer = schema.answer.safeParse(raw)
   return answer.success ? answer.data : { code: 'invalid' }
 }

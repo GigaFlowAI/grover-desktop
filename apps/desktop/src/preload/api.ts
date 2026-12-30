@@ -10,6 +10,7 @@ import {
   type BrowserApi,
   type CanvasApi,
   type GroverDesktop,
+  type PickApi,
   type Platform,
   type ProfileApi,
   type PtyApi,
@@ -73,6 +74,17 @@ export function buildApi(io: PreloadIo, facts: ShellFacts): GroverDesktop {
     app: appApi(call),
     screen: screenApi(call, io.subscribe),
     update: updateApi(call, io.subscribe),
+    ...(facts.platform === 'darwin' ? { pick: pickApi(call) } : {}),
+  }
+}
+
+/** `pick@1`. A refused call rejects with the `BridgeError` (`busy`, `not_found`). */
+export function pickApi(call: Call): PickApi {
+  const C = BRIDGE_CHANNELS
+  return {
+    choose: () => call(C.pickChoose, undefined),
+    read: (o) => call(C.pickRead, o),
+    done: async (id) => void (await call(C.pickDone, { id })),
   }
 }
 

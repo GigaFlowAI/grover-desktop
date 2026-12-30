@@ -142,6 +142,8 @@ export async function startFixtures(): Promise<Fixtures> {
         }).toString()}`,
       }),
     'GET /api/v1/health': (_q, res) => json(res, { ok: true }),
+    // A connect route: the API answers it with a redirect to the vendor's sign-in page.
+    'GET /leave': (_q, res, url) => redirect(res, url.searchParams.get('to') ?? '/'),
     // A page with a copy button, and a frame of the same origin that may not copy.
     'GET /copy': (_q, res) => html(res, copyPage()),
     'GET /copy-frame': (_q, res) => html(res, copyFramePage()),

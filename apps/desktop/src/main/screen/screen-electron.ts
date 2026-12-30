@@ -8,7 +8,6 @@ import {
   type DesktopCapturerSource,
   type WebContents,
 } from 'electron'
-import { onWindowAnnounced } from '../shell/window-created'
 import { createScreenShare, type ScreenShare, type ScreenWindow } from './screen-share'
 import { SCREEN_FILE, fileScreenStore } from './screen-store'
 
@@ -37,15 +36,10 @@ export function electronScreen(o: {
     primaryId: () => screen.getPrimaryDisplay().id,
     windows: () => BaseWindow.getAllWindows(),
     onWindowCreated(fn) {
-      // A BrowserWindow fires `browser-window-created`; the BaseWindows this app makes (OAuth
-      // children) are announced by `announceWindow` as they are made.
+      // Fires for a BrowserWindow only. The app's one BaseWindow, the main window, is in `windows()`.
       const on = (_e: unknown, w: ScreenWindow): void => fn(w)
       app.on('browser-window-created', on)
-      const offAnnounced = onWindowAnnounced(fn)
-      return () => {
-        app.off('browser-window-created', on)
-        offAnnounced()
-      }
+      return () => void app.off('browser-window-created', on)
     },
     // DevTools opens in a window no handle reaches, so it can't be hidden: it closes instead.
     closeUnhidable() {

@@ -32,7 +32,10 @@ beforeEach(() => {
   folder = join(home, 'sessions', SESSION)
   mkdirSync(join(folder, 'canvas'), { recursive: true })
 })
-afterEach(() => rmSync(home, { recursive: true, force: true }))
+afterEach(() => {
+  jest.useRealTimers()
+  rmSync(home, { recursive: true, force: true })
+})
 
 /** A download that writes the link itself as the file (or fails for a link that says `fail`). */
 function fakeLinks(): FileLinks & { got: FileLink[] } {
@@ -213,14 +216,16 @@ describe('canvas.inputs on the desktop', () => {
   })
 
   it('time spent: files left when the deadline passes are named failed', async () => {
+    // The clock moves only here, 40 ms a download, so a busy machine can't spend the 60 ms.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] })
+    const given: (number | undefined)[] = []
     const links: FileLinks = {
-      download: (_link, dest) =>
-        new Promise((ok) =>
-          setTimeout(() => {
-            writeFileSync(dest, 'x')
-            ok({ ok: true })
-          }, 40),
-        ),
+      download: (_link, dest, o) => {
+        given.push(o?.deadlineMs)
+        jest.advanceTimersByTime(40)
+        writeFileSync(dest, 'x')
+        return Promise.resolve({ ok: true })
+      },
     }
     const placer = createCanvasInputs({
       canvasOf: () => join(folder, 'canvas'),
@@ -235,7 +240,12 @@ describe('canvas.inputs on the desktop', () => {
         remove: [],
       }),
     )
-    expect(r).toMatchObject({ ok: true, value: { placed: [{ name: 'a.png' }] } })
-    expect(r.ok && r.value.failed.map((f) => f.name)).toEqual(expect.arrayContaining(['c.png']))
+    // a lands at 40 ms; b's download ends at 80, past the deadline; c is never started.
+    expect(r).toMatchObject({
+      ok: true,
+      value: { placed: [{ name: 'a.png' }], failed: [{ name: 'b.png' }, { name: 'c.png' }] },
+    })
+    expect(given).toEqual([60, 20])
+    expect(readdirSync(join(folder, 'inputs', ASK))).toEqual(['a.png'])
   })
 })

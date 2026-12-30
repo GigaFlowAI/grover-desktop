@@ -35,7 +35,7 @@ const url = (n: number): string => `${fixtures.grover}/api/v1/canvas/${T}/v/${n}
 
 /** The shell, with the main view listening for canvas sends into `window.__sent`. */
 async function launch(): Promise<Running> {
-  running = await startShell(mainJs, { GROVER_DESKTOP_OAUTH_ORIGINS: fixtures.oauth }, fixtures)
+  running = await startShell(mainJs, {}, fixtures)
   const r = running
   await waitFor(
     () => r.mainUrl(),

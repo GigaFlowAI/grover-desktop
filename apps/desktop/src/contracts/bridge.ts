@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 390, "skipBlankLines": true, "skipComments": true }] -- 2026-12-18: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0), screen@1 (2.2.0), update@1 (2.4.0) */
+/* eslint max-lines: ["error", { "max": 402, "skipBlankLines": true, "skipComments": true }] -- 2026-12-18: one registry of every bridge channel; browser@1 (1.6.0), pty@1 and app.account (1.10.0), screen@1 (2.2.0), update@1 (2.4.0), pick@1 (2.5.0) */
 import { z } from 'zod'
 import {
   setupDragArgsSchema,
@@ -28,6 +28,13 @@ import {
   type ClaudeSetupApi,
 } from './claude-code'
 import { channelName, ipcErrorSchema, type ChannelName, type ChannelSchema } from './ipc'
+import {
+  pickBytesSchema,
+  pickDoneArgsSchema,
+  pickedSchema,
+  pickReadArgsSchema,
+  type PickApi,
+} from './pick'
 import {
   appAccountArgsSchema,
   ptyAckArgsSchema,
@@ -68,6 +75,7 @@ import {
 
 export * from './browser'
 export * from './claude-code'
+export * from './pick'
 export * from './pty'
 export * from './screen'
 export * from './update'
@@ -104,7 +112,9 @@ export * from './update'
 // 2.3.0: `pty.chat`, chat lines appended to a PTY's `chat.md`.
 // 2.4.0: `update@1`, a newer Mac release and the two calls that install
 // it. Additive: a page tests `supports('update@1')`, so a 2.3 shell shows no button.
-export const BRIDGE_VERSION = '2.4.0' // semver; minor = additive, major = breaking
+// 2.5.0: `pick@1`, one dialog for files and folders, on a Mac only. Additive: a page tests for
+// `pick`, so a 2.4 shell and other computers keep the browser's own pickers.
+export const BRIDGE_VERSION = '2.5.0' // semver; minor = additive, major = breaking
 
 /** A capability is never removed inside a major. */
 export const capabilitySchema = z.enum([
@@ -118,6 +128,7 @@ export const capabilitySchema = z.enum([
   'pty@1',
   'screen@1',
   'update@1',
+  'pick@1',
 ])
 export type Capability = z.infer<typeof capabilitySchema>
 export const CAPABILITIES: readonly Capability[] = capabilitySchema.options
@@ -203,6 +214,8 @@ export interface GroverDesktop {
   readonly app: AppApi
   readonly screen: ScreenApi
   readonly update: UpdateApi
+  /** on a Mac only; absent elsewhere and on an older shell. */
+  readonly pick?: PickApi
 }
 
 /** what the canvas tab is asked to open: the open chat and the keyed URL the API minted. */
@@ -427,6 +440,9 @@ export const BRIDGE_CHANNELS = {
     args: updateRestartArgsSchema,
     answer: updateRestartedSchema,
   }),
+  pickChoose: def('pick', 'choose', 'pick@1', { args: none, answer: pickedSchema.nullable() }),
+  pickRead: def('pick', 'read', 'pick@1', { args: pickReadArgsSchema, answer: pickBytesSchema }),
+  pickDone: def('pick', 'done', 'pick@1', { args: pickDoneArgsSchema, answer: ok }),
 } as const
 
 /** The `setup@1` channels a capability provider brings; without one they answer `unsupported`. */

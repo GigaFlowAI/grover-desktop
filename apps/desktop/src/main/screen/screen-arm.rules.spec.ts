@@ -123,7 +123,7 @@ describe('Grover’s windows are hidden before armed', () => {
     expect(t.windows.every((w) => w.protected)).toBe(true)
   })
 
-  it('a window opened while a track is live is protected at once (an OAuth child, DevTools)', async () => {
+  it('a window opened while a track is live is protected at once (DevTools)', async () => {
     const t = screenUnderTest()
     await t.share.arm(id)
     await t.share.request(MAIN)

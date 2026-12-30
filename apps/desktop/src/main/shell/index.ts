@@ -23,12 +23,13 @@ import { menuTemplate } from './menu.rules'
 import { lockNavigation } from './navigation'
 import { attachOffline } from './offline'
 import { UPDATE_PAGE } from './offline-channel'
-import { resolveOauthOrigins, isGroverUrl, type TrustedOrigins } from './origins.rules'
+import { isGroverUrl, type TrustedOrigins } from './origins.rules'
 import { attachPopups } from './popups'
 import { staticPath } from './paths'
 import { lazyTabs } from './lazy-tabs'
 import { checkUpdateRequired, setUpdateRequired } from './update.rules'
 import { createMainWindow } from './window'
+import { electronPicker } from '../pick/pick-electron'
 import { electronScreen } from '../screen/screen-electron'
 import { guardMainSession } from './main-session'
 import { currentPlatform, nodePlatformName } from '../../platform'
@@ -74,10 +75,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
   return {
     name: 'shell',
     register(deps) {
-      const trusted: TrustedOrigins = {
-        origin: deps.origin,
-        oauth: resolveOauthOrigins(app.isPackaged, process.env),
-      }
+      const trusted: TrustedOrigins = { origin: deps.origin }
       const version = app.getVersion()
       // The registry registers after the shell (it fills the shell's menu): looked up per call.
       const caps = (): Capabilities | null =>
@@ -103,7 +101,7 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
       guardMainSession(wc, deps.origin, () => screen?.share.armed() ?? false)
 
       lockNavigation(wc, trusted, log)
-      const stopPopups = attachPopups(wc, window, trusted, log)
+      attachPopups(wc, log)
       const stopOffline = attachOffline(wc, deps.origin, log)
 
       // The device channel registers after the shell, so it is looked up per call.
@@ -154,6 +152,8 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         ...(ptys ? { ptys } : {}),
         ...(screen ? { screen: screen.share } : {}),
         ...(update ? { update } : {}),
+        // one dialog for files and folders, which only macOS has.
+        ...(currentPlatform() === 'macos' ? { pick: electronPicker(window) } : {}),
         claude: maybe(deps, 'claudeCode'),
         ...(browser ? { browser } : {}),
         log: (event, channel) => log(`ipc_${event}`, channel.length),
@@ -341,7 +341,6 @@ export function createShellModule(opts: ShellOptions = {}): DesktopModule {
         browser?.hideAll()
         bindBrowserWindow(null, null)
         stopOffline()
-        stopPopups()
         if (!window.isDestroyed()) window.close()
       }
     },

@@ -36,7 +36,10 @@ let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'file-links-'))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  jest.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 function links(fetch: LinkFetch) {
   const logged: { event: string; fields?: object }[] = []
@@ -115,15 +118,23 @@ describe('a presigned link downloaded by the desktop', () => {
   })
 
   it('a body that stalls past the deadline is stopped: timeout', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] })
+    const abortedAt: Record<number, boolean> = {}
     const stalled: LinkFetch = (_url, init) =>
       Promise.resolve(
         answer({
           body: {
             async *[Symbol.asyncIterator]() {
               yield new TextEncoder().encode('he')
-              await new Promise((_ok, fail) =>
+              const stopped = new Promise((_ok, fail) =>
                 init.signal.addEventListener('abort', () => fail(new Error('aborted'))),
               )
+              // The deadline passes only once the body is stalled, however slow the machine.
+              jest.advanceTimersByTime(49)
+              abortedAt[49] = init.signal.aborted
+              jest.advanceTimersByTime(1)
+              abortedAt[50] = init.signal.aborted
+              await stopped
             },
           },
         }),
@@ -133,6 +144,7 @@ describe('a presigned link downloaded by the desktop', () => {
       ok: false,
       why: 'timeout',
     })
+    expect(abortedAt).toEqual({ 49: false, 50: true })
     expect(readdirSync(dir)).toEqual([])
   })
 

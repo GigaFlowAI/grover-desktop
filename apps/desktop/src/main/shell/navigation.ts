@@ -8,8 +8,9 @@ import {
 } from './origins.rules'
 
 // the navigation lock of the main view. A page or a
-// redirect may go to a Grover origin or an OAuth origin; anything else is cancelled and, if it is
-// `https:` or `mailto:`, opened in the system browser. Nothing else is ever handed to the system.
+// redirect may go to the Grover origin; anything else, a vendor's sign-in included, is cancelled
+// and, if it is `https:` or `mailto:`, opened in the system browser. Nothing else is ever handed to
+// the system.
 
 export function openExternal(url: string, log: Log): void {
   if (!externalAllowed(url)) return log('external_refused')

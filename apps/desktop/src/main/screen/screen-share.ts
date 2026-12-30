@@ -53,9 +53,9 @@ export interface ScreenPorts<S> {
   readonly asked: ScreenAskedStore
   displays(): readonly RawDisplay[]
   primaryId(): number | null
-  /** Every Grover window open now (the main window, OAuth children). */
+  /** Every Grover window open now (the main window, DevTools). */
   windows(): readonly ScreenWindow[]
-  /** A window was created (`browser-window-created`, or announced by `announceWindow`). */
+  /** A window was created (`browser-window-created`). */
   onWindowCreated(fn: (w: ScreenWindow) => void): () => void
   /** Closes what content protection can't reach (a detached DevTools), as protection starts. */
   closeUnhidable?(): void
@@ -183,7 +183,7 @@ export function createScreenShare<S>(p: ScreenPorts<S>): ScreenShare<S> {
       // nothing to close, or it went meanwhile
     }
     for (const w of p.windows()) protect(w)
-    // A window opened while protecting (an OAuth child, DevTools) is protected at once.
+    // A window opened while protecting (DevTools) is protected at once.
     stopCreated ??= p.onWindowCreated((w) => protect(w))
   }
   const unprotectAll = (): void => {

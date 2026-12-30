@@ -41,11 +41,7 @@ test.afterEach(async () => {
 })
 
 const launch = async (env: Record<string, string> = {}, page = '/'): Promise<Running> => {
-  running = await startShell(
-    mainJs,
-    { GROVER_DESKTOP_OAUTH_ORIGINS: fixtures.oauth, ...env },
-    fixtures,
-  )
+  running = await startShell(mainJs, env, fixtures)
   await waitFor(
     () => running!.mainUrl(),
     (u) => u.startsWith(fixtures.grover),
@@ -236,44 +232,53 @@ test('a page leaving the Grover origins is cancelled', async () => {
   expect(await r.mainUrl()).toBe(`${fixtures.grover}/`)
 })
 
-test('an OAuth origin opens a child window that hands back to the main view', async () => {
-  const r = await launch({}, '/canvas')
-  const redirect = `${fixtures.grover}/canvas`
-  await r.inMain(
-    `window.open(${JSON.stringify(`${fixtures.oauth}/authorize?redirect_uri=${redirect}&state=s1`)})`,
-  )
-  const childUrl = (): Promise<string[]> =>
-    r.app.evaluate(
-      ({ webContents }, o) =>
-        webContents
-          .getAllWebContents()
-          .map((w) => w.getURL())
-          .filter((u) => u.startsWith(o)),
-      fixtures.oauth,
+/**
+ * Google as the main view would meet it, with no network: its sign-in page sends the browser on to
+ * YouTube's cookie hop, as Google does after a sign-in, and that hop to the consent page. Records
+ * what the shell hands to the system browser instead of opening one.
+ */
+const standInGoogle = (r: Running): Promise<void> =>
+  r.app.evaluate(({ session, shell }) => {
+    const g = globalThis as unknown as { __opened: string[] }
+    g.__opened = []
+    shell.openExternal = (u: string) => {
+      g.__opened.push(u)
+      return Promise.resolve()
+    }
+    session.fromPartition('persist:grover-app').protocol.handle('https', (q) => {
+      const next = q.url.startsWith('https://accounts.google.com/o/oauth2/')
+        ? 'https://accounts.youtube.com/accounts/SetSID?ssdc=1&sidt=one-use'
+        : null
+      return new Response(
+        next ? `<script>location.href = ${JSON.stringify(next)}</script>` : '<p>page</p>',
+        { headers: { 'content-type': 'text/html' } },
+      )
+    })
+  })
+const opened = (r: Running): Promise<string[]> =>
+  r.app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
+
+test('a sign-in that leaves Grover opens in the system browser from its first page, never part-way', async () => {
+  const first = `https://accounts.google.com/o/oauth2/v2/auth?state=s1`
+  const r = await launch()
+  await standInGoogle(r)
+  for (const leave of [
+    `location.href = ${JSON.stringify(first)}`,
+    // Connect: Grover's own route answers a redirect to Google (cancelled before it loads).
+    `location.href = '/leave?to=${encodeURIComponent(first)}'`,
+    `window.open(${JSON.stringify(first)})`,
+  ]) {
+    await r.inMain(leave)
+    await waitFor(
+      () => opened(r),
+      (u) => u.length > 0,
     )
-  await waitFor(childUrl, (u) => u.length === 1)
-  const probe = (code: string): Promise<unknown> =>
-    r.app.evaluate(
-      ({ webContents }, a) =>
-        webContents
-          .getAllWebContents()
-          .find((w) => w.getURL().startsWith(a.o))!
-          .executeJavaScript(a.c),
-      { o: fixtures.oauth, c: code },
-    )
-  expect(await probe(`typeof window.groverDesktop`)).toBe('undefined') // no preload in the child
-  await probe(`document.getElementById('allow').click()`)
-  const landed = await waitFor(
-    () => r.mainUrl(),
-    (u) => u.includes('code=fixture-code'),
-  )
-  expect(landed).toBe(`${redirect}?code=fixture-code&state=s1`)
-  expect(await waitFor(childUrl, (u) => u.length === 0)).toEqual([])
-  expect(await r.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length)).toBe(1)
-  // A non-OAuth origin never opens a window.
-  await r.inMain(`window.open(${JSON.stringify(`${fixtures.shop}/cart`)})`)
-  await new Promise((res) => setTimeout(res, 500))
-  expect(await r.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length)).toBe(1)
+    await new Promise((res) => setTimeout(res, 500))
+    expect(await opened(r)).toEqual([first])
+    expect(await r.mainUrl()).toBe(`${fixtures.grover}/`) // the page the person was on stays
+    expect(await r.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length)).toBe(1)
+    await r.app.evaluate(() => Object.assign(globalThis, { __opened: [] }))
+  }
 })
 
 test('no server shows the offline page; Try again loads it when it is back', async () => {

@@ -136,6 +136,7 @@ describe('app@1, tabs@1 and device@1', () => {
       'pty@1',
       'screen@1',
       'update@1',
+      'pick@1',
     ])
   })
 
@@ -156,6 +157,7 @@ describe('app@1, tabs@1 and device@1', () => {
         'pty@1',
         'screen@1',
         'update@1',
+        'pick@1',
       ],
     })
   })

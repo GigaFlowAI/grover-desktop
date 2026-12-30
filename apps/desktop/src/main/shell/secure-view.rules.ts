@@ -8,7 +8,7 @@ export const MAIN_PARTITION = 'persist:grover-app'
 
 export interface ViewOptions {
   readonly partition: string
-  /** Absolute path of a preload; the OAuth child and the tab views have none. */
+  /** Absolute path of a preload; the tab views have none. */
   readonly preload?: string
   readonly additionalArguments?: readonly string[]
   /**

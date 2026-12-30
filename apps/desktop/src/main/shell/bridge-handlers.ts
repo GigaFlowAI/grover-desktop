@@ -31,6 +31,7 @@ import { createActivity } from '../device/view/activity'
 import type { ProfileBridge } from '../device/view/profile-bridge'
 import type { ClaudeCode } from '../pty/claude-code'
 import type { PtyBridge } from '../pty/pty-bridge'
+import { unsupportedPickBridge, type PickBridge } from '../pick/picker'
 import { unsupportedPtyBridge } from '../pty/pty-unsupported'
 import { unsupportedScreenBridge, type ScreenBridge } from '../screen/screen-api'
 import { noUpdateBridge, type UpdateBridge } from '../updates/update-api'
@@ -68,6 +69,8 @@ export interface BridgeEnv {
   readonly screen?: ScreenBridge
   /** `update@1`; absent, there is never an update. */
   readonly update?: UpdateBridge
+  /** `pick@1` (macOS); absent, every pick call answers `unsupported`. */
+  readonly pick?: PickBridge
   readonly log?: IpcLog
   readonly now?: () => number
 }
@@ -134,6 +137,7 @@ export function createBridge(env: BridgeEnv): Bridge {
   const ptys = env.ptys ?? unsupportedPtyBridge()
   const screen = env.screen ?? unsupportedScreenBridge()
   const update = env.update ?? noUpdateBridge()
+  const pick = env.pick ?? unsupportedPickBridge()
   // One binding: `app.account` sets it; the PTYs and the screen's tracks follow.
   const account = createAppAccount([ptys, screen])
   const allow = allowMainFrameOf(env.origin)
@@ -171,6 +175,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     ...ptyHandlers(ptys, account, make),
     ...screenHandlers(screen, make),
     ...updateHandlers(update, make),
+    ...pickHandlers(pick, make),
   ]) as Record<ChannelName, IpcHandler>
 
   const onInput = (fn: (id: TabId) => void): (() => void) => {
@@ -197,6 +202,7 @@ export function createBridge(env: BridgeEnv): Bridge {
     dropPage: () => {
       account.dropPage()
       update.dropPage()
+      pick.dropPage()
     },
     pageAccount: account.pageAccount,
   }
@@ -254,6 +260,19 @@ export function updateHandlers(update: UpdateBridge, make: Make): Array<[Channel
     make(C.updateShow, ({ on }) => update.show(on)),
     make(C.updateStart, () => update.start()),
     make(C.updateRestart, (agreed) => update.restart(agreed)),
+  ]
+}
+
+/**
+ * `pick@1`, behind the main view's top frame like every bridge call (`make` checks the sender,
+ * zod both ways). The picker decides what is read. Shared with `fakeBridgeHost`.
+ */
+export function pickHandlers(pick: PickBridge, make: Make): Array<[ChannelName, IpcHandler]> {
+  const C = BRIDGE_CHANNELS
+  return [
+    make(C.pickChoose, () => pick.choose()),
+    make(C.pickRead, (o) => pick.read(o)),
+    make(C.pickDone, ({ id }) => pick.done(id)),
   ]
 }
 

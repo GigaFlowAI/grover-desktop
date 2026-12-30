@@ -25,6 +25,20 @@ let host: string[]
 const logs: { event: string; fields: unknown }[] = []
 const running: EgressProxy[] = []
 
+let testOver = false
+
+/**
+ * Waits for what a test needs to have happened, never for a time: `seen` is asked again each turn
+ * of the event loop, and only Jest's own test timeout ends a wait that never comes true.
+ */
+async function until(seen: () => boolean, eachTurn?: () => void): Promise<void> {
+  while (!seen()) {
+    if (testOver) throw new Error('the test ended while waiting')
+    eachTurn?.()
+    await new Promise((r) => setImmediate(r))
+  }
+}
+
 const portOf = (s: Server | HttpServer) => (s.address() as AddressInfo).port
 
 function deps(over: Partial<EgressProxyDeps> = {}): EgressProxyDeps {
@@ -101,6 +115,7 @@ function get(
 }
 
 beforeEach(async () => {
+  testOver = false
   dialed = []
   webSeen = []
   host = []
@@ -127,6 +142,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  testOver = true
+  jest.useRealTimers()
   await Promise.all(running.splice(0).map((p) => p.stop()))
   web.closeAllConnections()
   await Promise.all([new Promise((r) => echo.close(r)), new Promise((r) => web.close(r))])
@@ -237,34 +254,37 @@ describe('CONNECT', () => {
           }),
       ),
     )
-    await new Promise((r) => setTimeout(r, 100))
+    await until(() => pending.length === 50)
+    // Each client's end reaches the proxy before the next connection does.
+    const closed = sockets.map((s) => new Promise((r) => s.once('close', r)))
     for (const s of sockets) s.destroy()
-    await new Promise((r) => setTimeout(r, 100))
+    await Promise.all(closed)
     const over = await raw(p.port, connectReq('slow.example.org:443'))
     expect(statusOf(over.head)).toBe(503)
     expect(calls).toBe(50)
+    expect(p.openConnections()).toBe(50)
     for (const release of pending) release()
-    await new Promise((r) => setTimeout(r, 50))
-    expect(p.openConnections()).toBe(0)
+    await until(() => p.openConnections() === 0)
     expect(dialed).toEqual([])
   })
 
   it("step 6, the tunnel is held to the session's rate", async () => {
+    // Only the throttle's own waits move the clock; the sockets are real.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] })
     const p = await start({ bytesPerSecond: 200_000 })
     const { socket } = await raw(p.port, connectReq('example.com:443'))
     const size = 200_000
     const began = Date.now()
-    const done = new Promise<void>((resolve) => {
-      let got = 0
-      socket.on('data', (d) => {
-        got += d.length
-        if (got >= size) resolve()
-      })
-    })
+    let got = 0
+    socket.on('data', (d) => (got += d.length))
     socket.write(Buffer.alloc(size, 1))
-    await done
-    // 200 KB out and 200 KB back at 200 KB/s with a one-second burst: about a second.
-    expect(Date.now() - began).toBeGreaterThanOrEqual(700)
+    await until(
+      () => got >= size,
+      () => jest.advanceTimersToNextTimer(),
+    )
+    // 200 KB out and 200 KB back at 200 KB/s with a one-second burst: a second (waits round up).
+    expect(Date.now() - began).toBeGreaterThanOrEqual(1000)
+    expect(Date.now() - began).toBeLessThanOrEqual(1010)
     socket.destroy()
   })
 
@@ -278,7 +298,7 @@ describe('CONNECT', () => {
     const over = await raw(p.port, connectReq('example.com:443'))
     expect(statusOf(over.head)).toBe(503)
     open[0]?.socket.destroy()
-    await new Promise((r) => setTimeout(r, 50))
+    await until(() => p.openConnections() === 49)
     const again = await raw(p.port, connectReq('example.com:443'))
     expect(statusOf(again.head)).toBe(200)
     for (const o of [...open, again]) o.socket.destroy()
@@ -306,6 +326,8 @@ describe('absolute-form', () => {
 
   it('a chunked GET body goes on chunked, so it is one request upstream', async () => {
     const p = await start()
+    // Once the upstream connection closes, no second request can still arrive on it.
+    const upstreamClosed = new Promise((r) => web.once('connection', (s) => s.once('close', r)))
     const smuggled = 'GET /admin HTTP/1.1\r\nHost: other.example\r\n\r\n'
     const body = `${smuggled.length.toString(16)}\r\n${smuggled}\r\n0\r\n\r\n`
     const { head } = await raw(
@@ -313,7 +335,7 @@ describe('absolute-form', () => {
       `GET http://example.com/a HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\nProxy-Authorization: ${AUTH}\r\n\r\n${body}`,
     )
     expect(statusOf(head)).toBe(200)
-    await new Promise((r) => setTimeout(r, 50))
+    await upstreamClosed
     expect(webSeen.map((w) => w.url)).toEqual(['/a'])
     expect(webSeen[0]?.headers['transfer-encoding']).toBe('chunked')
   })

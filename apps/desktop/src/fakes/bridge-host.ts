@@ -35,6 +35,7 @@ import {
   canvasHandlers,
   ptyHandlers,
   screenHandlers,
+  pickHandlers,
   setupHandlers,
   updateHandlers,
   claudeHandlers,
@@ -42,6 +43,7 @@ import {
 import { createAppAccount, type AppAccount } from '../main/shell/app-account'
 import type { ClaudeCode } from '../main/pty/claude-code'
 import type { PtyBridge } from '../main/pty/pty-bridge'
+import { unsupportedPickBridge, type PickBridge } from '../main/pick/picker'
 import { unsupportedPtyBridge } from '../main/pty/pty-unsupported'
 import { unsupportedScreenBridge, type ScreenBridge } from '../main/screen/screen-api'
 import { noUpdateBridge, type UpdateBridge } from '../main/updates/update-api'
@@ -50,6 +52,7 @@ import {
   appApi,
   browserApi,
   canvasApi,
+  pickApi,
   profileApi,
   ptyApi,
   screenApi,
@@ -90,6 +93,8 @@ export interface FakeBridgeHostOptions {
   readonly screen?: ScreenBridge
   /** `update@1`. Default: there is never an update. */
   readonly update?: UpdateBridge
+  /** `pick@1`, as on a Mac. Default: none here (every call answers `unsupported`). */
+  readonly pick?: PickBridge
 }
 
 export interface FakeBridgeHost {
@@ -198,6 +203,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
     ...ptyHandlers(ptys, account, make),
     ...screenHandlers(screen, make),
     ...updateHandlers(update, make),
+    ...pickHandlers(o.pick ?? unsupportedPickBridge(), make),
   ]) as Record<ChannelName, IpcHandler>
 
   const invoke: FakeBridgeHost['invoke'] = (channel, raw, sender = mainFrame) => {
@@ -280,6 +286,7 @@ export function fakeBridgeHost(o: FakeBridgeHostOptions = {}): FakeBridgeHost {
           return () => undefined
         return update.onChange((state) => fn(state))
       }),
+      ...(o.pick ? { pick: pickApi(call) } : {}),
     }
   }
 

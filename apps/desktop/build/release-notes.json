@@ -1,5 +1,10 @@
 {
   "next": [],
+  "0.2.6": [
+    "Upload opens one window for both files and folders.",
+    "Connecting Google Calendar, GitHub and other accounts opens your browser, then brings you back to Grover.",
+    "What's new in an update still shows if the first try to load it fails."
+  ],
   "0.2.5": [
     "Grover for Mac is now signed and notarized by Apple.",
     "macOS asks for permissions again, this once: give Grover Full Disk Access again, and allow the others when asked.",

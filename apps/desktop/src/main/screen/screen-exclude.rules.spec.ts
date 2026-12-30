@@ -121,17 +121,16 @@ describe('no other partition captures a display', () => {
     expect(guard.match(/isMainView: contents === wc/g)).toHaveLength(2)
   })
 
-  it('every BaseWindow the app makes while live is announced, so it is hidden too', () => {
-    // Electron's `browser-window-created` fires for a BrowserWindow only.
+  it('the main window is the only BaseWindow the app makes, so none made while live is missed', () => {
+    // Electron's `browser-window-created` fires for a BrowserWindow only: a BaseWindow made during a
+    // share would have to tell `screen@1` itself. The main window is made before any share.
     const made = files('main')
       .filter((f) => !f.split(/[\\/]/).includes('e2e'))
       .filter((f) => /new BaseWindow\(/.test(read(f)))
       .map((f) => relative('main', f))
       .sort()
-    expect(made).toEqual([join('shell', 'popups.ts'), join('shell', 'window.ts')])
-    expect(read('main/shell/popups.ts')).toMatch(/announceWindow\(\s*new BaseWindow\(/)
-    expect(read('main/screen/screen-electron.ts')).toContain('onWindowAnnounced(fn)')
-    // The main window is made before any share, and `windows()` lists it.
+    expect(made).toEqual([join('shell', 'window.ts')])
+    expect(read('main/screen/screen-electron.ts')).toContain('BaseWindow.getAllWindows()')
   })
 
   it('DevTools, which protection can’t reach, is closed and stays shut while protecting', () => {

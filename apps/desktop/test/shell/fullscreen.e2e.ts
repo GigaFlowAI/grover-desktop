@@ -6,11 +6,7 @@ import { bundleShell, startFixtures, startShell, waitFor } from './helpers'
 
 test('the main view’s top frame may go full screen; the canvas app’s own frame may not', async () => {
   const fixtures = await startFixtures()
-  const r = await startShell(
-    await bundleShell(),
-    { GROVER_DESKTOP_OAUTH_ORIGINS: fixtures.oauth },
-    fixtures,
-  )
+  const r = await startShell(await bundleShell(), {}, fixtures)
   try {
     const at = (path: string) =>
       waitFor(
